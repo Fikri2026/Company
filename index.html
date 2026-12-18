@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#a91f2c">
+    <title>PT Trimadara Karya Nusantara | Corporate Management System</title>
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="logo-icon.png">
+
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Supabase JS v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Application Script -->
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+
+    <!-- =========================
+         LOGIN PAGE
+    ========================== -->
+    <section id="loginPage" class="login-page">
+
+        <div class="login-container">
+
+            <div class="login-brand">
+                <div class="brand-logo-card">
+                    <img
+                        src="logo.png"
+                        alt="Logo PT Trimadara Karya Nusantara"
+                        class="brand-logo-image"
+                    >
+                </div>
+
+                <h1>Corporate Management<br>System</h1>
+
+                <p>
+                    PT Trimadara Karya Nusantara
+                    <br><br>
+                    Integrated Corporate Management
+                    for a Connected and Sustainable Future.
+                </p>
+            </div>
+
+            <div class="login-form-area">
+
+                <!-- 1. VIEW: LOGIN -->
+                <div id="loginView">
+                    <h2>Welcome Back</h2>
+
+                    <p class="login-description">
+                        Silakan login menggunakan akun perusahaan Anda.
+                    </p>
+
+                    <form id="loginForm" method="post">
+
+                        <div class="form-group">
+                            <label for="email">Email Perusahaan</label>
+                            <input
+                                type="email"
+                                id="email"
+                                name="email"
+                                placeholder="nama@perusahaan.com"
+                                autocomplete="username"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="password">Password</label>
+                            <div class="password-wrapper">
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    placeholder="Masukkan password"
+                                    autocomplete="current-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    id="togglePassword"
+                                    aria-label="Tampilkan password"
+                                    aria-pressed="false"
+                                    title="Tampilkan password"
+                                >
+                                    <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>
+                                        <path d="M9.9 4.24A10.73 10.73 0 0 1 12 4c7 0 11 7 11 7a21.82 21.82 0 0 1-2.16 3.19"/>
+                                        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="login-options">
+                            <label class="remember-option" for="rememberMe" title="Tetap login di perangkat ini dan simpan email">
+                                <input type="checkbox" id="rememberMe">
+                                <span>Ingat saya</span>
+                            </label>
+
+                            <button
+                                type="button"
+                                class="text-link-button"
+                                id="forgotPasswordLink"
+                            >
+                                Lupa password?
+                            </button>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="login-button"
+                            id="loginButton"
+                        >
+                            Login ke Sistem
+                        </button>
+
+                        <div
+                            id="loginMessage"
+                            class="login-message"
+                            role="alert"
+                            aria-live="polite"
+                        ></div>
+
+                    </form>
+                </div>
+
+                <!-- 2. VIEW: LUPA PASSWORD -->
+                <div id="forgotPasswordView" class="hidden">
+                    <h2>Reset Password</h2>
+
+                    <p class="login-description">
+                        Masukkan email perusahaan Anda. Kami akan mengirimkan tautan untuk membuat password baru.
+                    </p>
+
+                    <form id="forgotPasswordForm" method="post">
+
+                        <div class="form-group">
+                            <label for="resetEmail">Email Perusahaan</label>
+                            <input
+                                type="email"
+                                id="resetEmail"
+                                name="resetEmail"
+                                placeholder="nama@perusahaan.com"
+                                autocomplete="email"
+                                required
+                            >
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="login-button"
+                            id="sendResetButton"
+                        >
+                            Kirim Link Reset
+                        </button>
+
+                        <div
+                            id="forgotMessage"
+                            class="login-message"
+                            role="alert"
+                            aria-live="polite"
+                        ></div>
+
+                        <button
+                            type="button"
+                            class="back-to-login"
+                            id="backToLoginFromForgot"
+                        >
+                            ← Kembali ke Login
+                        </button>
+
+                    </form>
+                </div>
+
+                <!-- 3. VIEW: BUAT PASSWORD BARU (DARI LINK EMAIL) -->
+                <div id="recoveryView" class="hidden">
+                    <h2>Buat Password Baru</h2>
+
+                    <p class="login-description">
+                        Masukkan password baru Anda (minimal 8 karakter) untuk melanjutkan akses akun.
+                    </p>
+
+                    <form id="recoveryForm" method="post">
+
+                        <div class="form-group">
+                            <label for="newPassword">Password Baru</label>
+                            <div class="password-wrapper">
+                                <input
+                                    type="password"
+                                    id="newPassword"
+                                    name="newPassword"
+                                    placeholder="Minimal 8 karakter"
+                                    autocomplete="new-password"
+                                    minlength="8"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    id="toggleNewPassword"
+                                    aria-label="Tampilkan password baru"
+                                    aria-pressed="false"
+                                    title="Tampilkan password baru"
+                                >
+                                    <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>
+                                        <path d="M9.9 4.24A10.73 10.73 0 0 1 12 4c7 0 11 7 11 7a21.82 21.82 0 0 1-2.16 3.19"/>
+                                        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="confirmPassword">Konfirmasi Password Baru</label>
+                            <div class="password-wrapper">
+                                <input
+                                    type="password"
+                                    id="confirmPassword"
+                                    name="confirmPassword"
+                                    placeholder="Ulangi password baru"
+                                    autocomplete="new-password"
+                                    minlength="8"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    id="toggleConfirmPassword"
+                                    aria-label="Tampilkan konfirmasi password"
+                                    aria-pressed="false"
+                                    title="Tampilkan konfirmasi password"
+                                >
+                                    <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>
+                                        <path d="M9.9 4.24A10.73 10.73 0 0 1 12 4c7 0 11 7 11 7a21.82 21.82 0 0 1-2.16 3.19"/>
+                                        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="login-button"
+                            id="updatePasswordButton"
+                        >
+                            Simpan Password Baru
+                        </button>
+
+                        <div
+                            id="recoveryMessage"
+                            class="login-message"
+                            role="alert"
+                            aria-live="polite"
+                        ></div>
+
+                        <button
+                            type="button"
+                            class="back-to-login"
+                            id="cancelRecoveryButton"
+                        >
+                            Batal &amp; Kembali ke Login
+                        </button>
+
+                    </form>
+                </div>
+
+                <div class="login-footer">
+                    © 2026 PT Trimadara Karya Nusantara.
+                    All Rights Reserved.
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =========================
+         MAIN APPLICATION
+    ========================== -->
+    <section id="appPage" class="app hidden">
+
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="sidebar">
+
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <img
+                        src="logo-icon.png"
+                        alt="Logo Trimadara"
+                        class="sidebar-logo-image"
+                    >
+                </div>
+                <strong class="sidebar-text">
+                    TRIMADARA<br>
+                    KARYA NUSANTARA
+                </strong>
+            </div>
+
+            <nav class="sidebar-menu" aria-label="Navigasi utama">
+
+                <div class="menu-label">MAIN MENU</div>
+
+                <button type="button" class="menu-item active" data-page="dashboard">
+                    <span class="menu-icon">▦</span>
+                    <span class="sidebar-text">Dashboard</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="company">
+                    <span class="menu-icon">▣</span>
+                    <span class="sidebar-text">Company Profile</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="manpower">
+                    <span class="menu-icon">♙</span>
+                    <span class="sidebar-text">Management Manpower</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="project">
+                    <span class="menu-icon">▤</span>
+                    <span class="sidebar-text">Management Project</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="finance">
+                    <span class="menu-icon">Rp</span>
+                    <span class="sidebar-text">Management Keuangan</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="reports" id="reportsMenu">
+                    <span class="menu-icon">▧</span>
+                    <span class="sidebar-text">Rekap Laporan</span>
+                </button>
+
+                <div class="menu-label">PERSONAL</div>
+
+                <button type="button" class="menu-item" data-page="profile">
+                    <span class="menu-icon">◎</span>
+                    <span class="sidebar-text">Profil Diri</span>
+                </button>
+
+                <button type="button" class="menu-item hidden" data-page="settings" id="settingsMenu">
+                    <span class="menu-icon">⚙</span>
+                    <span class="sidebar-text">Setting Akun</span>
+                </button>
+
+            </nav>
+
+            <div class="sidebar-footer">
+                Corporate Management System<br>
+                Version 1.0
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main id="mainArea" class="main-area">
+
+            <header class="navbar">
+
+                <div class="navbar-left">
+                    <button
+                        type="button"
+                        class="toggle-sidebar"
+                        id="toggleSidebar"
+                        aria-label="Toggle sidebar"
+                    >
+                        ☰
+                    </button>
+
+                    <div class="navbar-title" id="navbarTitle">
+                        Dashboard
+                    </div>
+                </div>
+
+                <div class="user-area">
+                    <div class="user-avatar" id="userAvatar">T</div>
+
+                    <div class="user-information">
+                        <strong id="userName">Pengguna</strong>
+                        <span id="userRole">Karyawan</span>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="logout-button"
+                        id="logoutButton"
+                    >
+                        Logout
+                    </button>
+                </div>
+
+            </header>
+
+            <div class="page-content" id="pageContent">
+                <!-- Konten dirender secara dinamis oleh script.js -->
+            </div>
+
+        </main>
+
+    </section>
+
+</body>
+</html>
