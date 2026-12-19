@@ -1,12 +1,14 @@
 // =================================================================
 // PT TRIMADARA KARYA NUSANTARA - BUSINESS MANAGEMENT SYSTEM v2.1
-// File: script.js (Terintegrasi dengan 03_upgrade_v2_1_bms.sql)
-// Fitur: Auto-logout 10 menit, Pengumuman + WhatsApp, Aktivitas Karyawan,
-//        Dokumen Company (NIB/NPWP), Gender & Riwayat Terstruktur,
-//        Hapus Invoice khusus Super Admin, TTD Direktur Otomatis
+// File: script.js (FIXED: Login Handler + Anti 405 Not Allowed)
+// Fitur: Login/Logout Supabase, Forgot & Recovery Password,
+//        Toggle Password, Theme & Lang Toggle, Auto-logout 10 menit,
+//        Pengumuman + WhatsApp, Dokumen Company, Aktivitas Karyawan,
+//        Profil Saya (Gender, Pendidikan, Pengalaman, TTD Direktur),
+//        Hapus Invoice khusus Super Admin
 // =================================================================
 
-// 1. KONFIGURASI SUPABASE (Ganti dengan Project URL & Anon Key Anda jika belum)
+// 1. KONFIGURASI SUPABASE
 const SUPABASE_URL = window.SUPABASE_URL || 'https://bdprhmhyepzilrytnvjp.supabase.co';
 const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_EZuEUGMFF4FwVoUXl_Qf7A_ddJMfB8o';
 
@@ -55,22 +57,22 @@ function formatDateID(dateStr) {
     return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
+function showMessage(el, text, type = 'error') {
+    if (!el) return;
+    el.className = `login-message ${type}`;
+    el.textContent = text;
+}
+
 function showToast(message, type = 'info') {
-    let container = document.getElementById('toast-container');
+    let container = document.getElementById('toastContainer') || document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
-        container.id = 'toast-container';
-        container.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;';
+        container.id = 'toastContainer';
+        container.className = 'toast-container';
         document.body.appendChild(container);
     }
-    const colors = {
-        success: '#16a34a',
-        error: '#dc2626',
-        warning: '#d97706',
-        info: '#2563eb'
-    };
     const toast = document.createElement('div');
-    toast.style.cssText = `background:${colors[type] || colors.info};color:#fff;padding:12px 18px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);font-size:14px;max-width:340px;transition:opacity 0.3s;`;
+    toast.className = `toast ${type}`;
     toast.textContent = message;
     container.appendChild(toast);
     setTimeout(() => {
@@ -84,14 +86,13 @@ function resetInactivityTimer() {
     if (!AppState.user) return;
     if (AppState.inactivityTimer) clearTimeout(AppState.inactivityTimer);
     AppState.inactivityTimer = setTimeout(async () => {
-        showToast('Sesi berakhir karena tidak ada aktivitas selama 10 menit.', 'warning');
+        showToast('Sesi berakhir karena tidak ada aktivitas selama 10 menit.', 'info');
         await handleLogout();
     }, AppState.inactivityLimitMs);
 }
 
 function initInactivityTracker() {
-    // Sembunyikan timer hitung mundur di UI jika ada
-    const countdownEl = document.getElementById('session-countdown');
+    const countdownEl = document.getElementById('sessionCountdown') || document.getElementById('session-countdown');
     if (countdownEl) countdownEl.style.display = 'none';
 
     ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
@@ -100,7 +101,63 @@ function initInactivityTracker() {
     resetInactivityTimer();
 }
 
-// 5. AUTENTIKASI & ROLE CHECK
+// 5. UI HELPERS (LOGIN PAGE <-> APP PAGE)
+function showLoginPage() {
+    document.getElementById('loginPage')?.classList.remove('hidden');
+    document.getElementById('appPage')?.classList.add('hidden');
+    switchAuthView('loginView');
+}
+
+function showAppPage(profile) {
+    document.getElementById('loginPage')?.classList.add('hidden');
+    document.getElementById('appPage')?.classList.remove('hidden');
+
+    const fullName = profile?.full_name || AppState.user?.email || 'Pengguna';
+    const roleLabel = formatRoleLabel(AppState.role);
+    const initial = (fullName.trim().charAt(0) || 'T').toUpperCase();
+
+    const setElText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setElText('userName', fullName);
+    setElText('userRole', roleLabel);
+    setElText('sidebarUserName', fullName);
+    setElText('sidebarUserRole', roleLabel);
+    setElText('userAvatar', initial);
+    setElText('sidebarUserAvatar', initial);
+
+    // Tampilkan menu sesuai role
+    if (AppState.isSuperAdmin || AppState.isManagement) {
+        document.getElementById('activityMenu')?.classList.remove('hidden');
+        document.getElementById('reportsMenu')?.classList.remove('hidden');
+    }
+    if (AppState.isSuperAdmin) {
+        document.getElementById('settingsMenu')?.classList.remove('hidden');
+    }
+    if (!AppState.isManagement && !AppState.isFatSpv) {
+        document.getElementById('empReportsMenu')?.classList.remove('hidden');
+    }
+
+    document.title = 'PT Trimadara Karya Nusantara | Business Management System';
+}
+
+function formatRoleLabel(role) {
+    const map = {
+        super_admin: 'Super Admin',
+        komisaris_utama: 'Komisaris Utama',
+        komisaris: 'Komisaris',
+        direktur: 'Direktur',
+        karyawan: 'Karyawan'
+    };
+    return map[role] || 'Karyawan';
+}
+
+function switchAuthView(viewId) {
+    ['loginView', 'forgotPasswordView', 'recoveryView'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', id !== viewId);
+    });
+}
+
+// 6. AUTENTIKASI & ROLE CHECK
 async function loadCurrentUser() {
     if (!supabaseClient) return null;
     const { data: { session }, error } = await supabaseClient.auth.getSession();
@@ -111,9 +168,17 @@ async function loadCurrentUser() {
         .from('profiles')
         .select('*')
         .eq('id', session.user.id)
-        .single();
+        .maybeSingle();
 
-    if (profErr || !profile) return null;
+    if (profErr || !profile) {
+        console.warn('Profil belum ditemukan atau RLS menolak:', profErr?.message);
+        return null;
+    }
+    if (profile.is_active === false) {
+        await supabaseClient.auth.signOut();
+        return null;
+    }
+
     AppState.profile = profile;
     AppState.role = profile.role || 'karyawan';
     AppState.isSuperAdmin = AppState.role === 'super_admin';
@@ -122,15 +187,105 @@ async function loadCurrentUser() {
         (/fat|finance|keuangan|accounting|tax/i.test(profile.department || '') &&
          /spv|supervisor|manager|head|lead/i.test(profile.position || ''));
 
-    // Terapkan judul Business Management System
-    document.title = 'Business Management System — PT Trimadara Karya Nusantara';
-    const brandTitles = document.querySelectorAll('.app-title, .brand-subtitle');
-    brandTitles.forEach(el => {
-        el.textContent = el.textContent.replace(/Corporate Management System/gi, 'Business Management System');
-    });
-
     initInactivityTracker();
     return profile;
+}
+
+async function handleLoginSubmit(e) {
+    // PENTING: Mencegah browser mengirim HTTP POST ke GitHub Pages (405 Not Allowed)
+    e.preventDefault();
+
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const loginBtn = document.getElementById('loginButton');
+    const loginMsg = document.getElementById('loginMessage');
+
+    const email = (emailInput?.value || '').trim();
+    const password = passwordInput?.value || '';
+
+    if (!email || !password) {
+        showMessage(loginMsg, 'Email dan kata sandi wajib diisi.', 'error');
+        return;
+    }
+    if (!supabaseClient) {
+        showMessage(loginMsg, 'Koneksi Supabase gagal dimuat. Periksa internet atau CDN Supabase.', 'error');
+        return;
+    }
+
+    if (loginBtn) {
+        loginBtn.disabled = true;
+        loginBtn.style.opacity = '0.7';
+    }
+    showMessage(loginMsg, 'Memverifikasi akun...', 'info');
+
+    try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+            showMessage(loginMsg, error.message || 'Email atau kata sandi salah.', 'error');
+            return;
+        }
+        if (!data?.session) {
+            showMessage(loginMsg, 'Sesi login tidak diterima. Coba muat ulang halaman.', 'error');
+            return;
+        }
+
+        const profile = await loadCurrentUser();
+        if (!profile) {
+            showMessage(loginMsg, 'Akun terautentikasi, tetapi data profil tidak ditemukan atau nonaktif di tabel profiles.', 'error');
+            return;
+        }
+
+        showMessage(loginMsg, 'Login berhasil! Memuat dashboard...', 'success');
+        showAppPage(profile);
+        showToast(`Selamat datang, ${profile.full_name || email}!`, 'success');
+    } catch (err) {
+        showMessage(loginMsg, `Terjadi kesalahan: ${err.message}`, 'error');
+    } finally {
+        if (loginBtn) {
+            loginBtn.disabled = false;
+            loginBtn.style.opacity = '1';
+        }
+    }
+}
+
+async function handleForgotPasswordSubmit(e) {
+    e.preventDefault();
+    const email = (document.getElementById('resetEmail')?.value || '').trim();
+    const msgEl = document.getElementById('forgotMessage');
+    if (!email || !supabaseClient) return;
+
+    showMessage(msgEl, 'Mengirim tautan reset...', 'info');
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+    });
+    if (error) {
+        showMessage(msgEl, error.message, 'error');
+    } else {
+        showMessage(msgEl, 'Tautan reset password telah dikirim ke email Anda.', 'success');
+    }
+}
+
+async function handleRecoverySubmit(e) {
+    e.preventDefault();
+    const newPw = document.getElementById('newPassword')?.value || '';
+    const confirmPw = document.getElementById('confirmPassword')?.value || '';
+    const msgEl = document.getElementById('recoveryMessage');
+
+    if (newPw.length < 8) {
+        showMessage(msgEl, 'Password minimal 8 karakter.', 'error');
+        return;
+    }
+    if (newPw !== confirmPw) {
+        showMessage(msgEl, 'Konfirmasi password tidak cocok.', 'error');
+        return;
+    }
+    const { error } = await supabaseClient.auth.updateUser({ password: newPw });
+    if (error) {
+        showMessage(msgEl, error.message, 'error');
+    } else {
+        showMessage(msgEl, 'Password berhasil diperbarui. Silakan login kembali.', 'success');
+        setTimeout(() => switchAuthView('loginView'), 1500);
+    }
 }
 
 async function handleLogout() {
@@ -138,10 +293,11 @@ async function handleLogout() {
     if (supabaseClient) await supabaseClient.auth.signOut();
     AppState.user = null;
     AppState.profile = null;
-    window.location.href = 'index.html';
+    showLoginPage();
+    showToast('Anda telah keluar dari sistem.', 'info');
 }
 
-// 6. UPLOAD FILE HELPER (STORAGE SUPABASE)
+// 7. UPLOAD FILE HELPER (STORAGE SUPABASE)
 async function uploadFileToBucket(bucket, folder, file) {
     if (!supabaseClient || !file) return null;
     const ext = file.name.split('.').pop();
@@ -159,7 +315,7 @@ async function uploadFileToBucket(bucket, folder, file) {
     return { path: filePath, name: file.name };
 }
 
-// 7. MODUL PENGUMUMAN & RECENT ACTIVITY (SUPER ADMIN -> SIDEBAR MENU)
+// 8. MODUL PENGUMUMAN & RECENT ACTIVITY
 async function fetchAnnouncements() {
     if (!supabaseClient) return [];
     const { data, error } = await supabaseClient
@@ -167,11 +323,7 @@ async function fetchAnnouncements() {
         .select('*')
         .order('announcement_date', { ascending: false })
         .order('created_at', { ascending: false });
-
-    if (error) {
-        console.error('Error fetchAnnouncements:', error);
-        return [];
-    }
+    if (error) { console.error('Error fetchAnnouncements:', error); return []; }
     return data || [];
 }
 
@@ -183,14 +335,8 @@ async function saveAnnouncement(payload, attachmentFile = null) {
     let attachmentData = {};
     if (attachmentFile) {
         const uploaded = await uploadFileToBucket('company-docs', 'announcements', attachmentFile);
-        if (uploaded) {
-            attachmentData = {
-                attachment_path: uploaded.path,
-                attachment_name: uploaded.name
-            };
-        }
+        if (uploaded) attachmentData = { attachment_path: uploaded.path, attachment_name: uploaded.name };
     }
-
     const row = {
         title: payload.title,
         category: payload.category || 'Umum',
@@ -205,20 +351,13 @@ async function saveAnnouncement(payload, attachmentFile = null) {
         updated_at: new Date().toISOString(),
         ...attachmentData
     };
-
     const query = payload.id
         ? supabaseClient.from('announcements').update(row).eq('id', payload.id)
         : supabaseClient.from('announcements').insert([row]);
-
     const { error } = await query;
-    if (error) {
-        showToast(`Gagal menyimpan pengumuman: ${error.message}`, 'error');
-        return false;
-    }
+    if (error) { showToast(`Gagal menyimpan pengumuman: ${error.message}`, 'error'); return false; }
 
     showToast(row.status === 'published' ? 'Pengumuman dipublikasikan.' : 'Pengumuman disimpan sebagai draf.', 'success');
-
-    // Opsi kirim WhatsApp (membuka WhatsApp Web / App dengan pesan terformat)
     if (row.send_whatsapp && row.status === 'published') {
         const waText = `*${row.title}*\nKategori: ${row.category} | Tanggal: ${formatDateID(row.announcement_date)}\nPengirim: ${row.sender_name}\n\n${row.content}`;
         window.open(`https://wa.me/?text=${encodeURIComponent(waText)}`, '_blank', 'noopener,noreferrer');
@@ -226,17 +365,14 @@ async function saveAnnouncement(payload, attachmentFile = null) {
     return true;
 }
 
-// 8. MODUL COMPANY PROFILE: DOKUMEN LEGAL (NIB / NPWP / AKTA / AHU)
+// 9. MODUL COMPANY DOCUMENTS (NIB / NPWP / AKTA / AHU)
 async function fetchCompanyDocuments() {
     if (!supabaseClient) return [];
     const { data, error } = await supabaseClient
         .from('company_documents')
         .select('*')
         .order('created_at', { ascending: false });
-    if (error) {
-        console.error('Error fetchCompanyDocuments:', error);
-        return [];
-    }
+    if (error) { console.error('Error fetchCompanyDocuments:', error); return []; }
     return data || [];
 }
 
@@ -247,7 +383,6 @@ async function uploadCompanyDocument(docType, docTitle, docNumber, file) {
     }
     const uploaded = await uploadFileToBucket('company-docs', `legal/${docType}`, file);
     if (!uploaded) return false;
-
     const { error } = await supabaseClient.from('company_documents').insert([{
         doc_type: docType,
         doc_title: docTitle,
@@ -256,32 +391,23 @@ async function uploadCompanyDocument(docType, docTitle, docNumber, file) {
         file_name: uploaded.name,
         uploaded_by: AppState.user?.id
     }]);
-
-    if (error) {
-        showToast(`Gagal menyimpan metadata dokumen: ${error.message}`, 'error');
-        return false;
-    }
+    if (error) { showToast(`Gagal menyimpan metadata dokumen: ${error.message}`, 'error'); return false; }
     showToast(`Dokumen ${docTitle} berhasil diunggah.`, 'success');
     return true;
 }
 
-// 9. MODUL KARYAWAN: AKTIVITAS, EVENT, PERJALANAN DINAS & LAPANGAN
+// 10. MODUL KARYAWAN: AKTIVITAS, EVENT, PERJALANAN DINAS & LAPORAN LAPANGAN
 async function fetchEmployeeActivities(onlyMine = false) {
     if (!supabaseClient) return [];
     let query = supabaseClient
         .from('employee_activities')
         .select('*')
         .order('activity_date', { ascending: false });
-
     if (onlyMine || (!AppState.isManagement && !AppState.isFatSpv)) {
         query = query.eq('user_id', AppState.user?.id);
     }
-
     const { data, error } = await query;
-    if (error) {
-        console.error('Error fetchEmployeeActivities:', error);
-        return [];
-    }
+    if (error) { console.error('Error fetchEmployeeActivities:', error); return []; }
     return data || [];
 }
 
@@ -290,14 +416,8 @@ async function saveEmployeeActivity(payload, attachmentFile = null) {
     let attachmentData = {};
     if (attachmentFile) {
         const uploaded = await uploadFileToBucket('employee-docs', `${AppState.user.id}/activities`, attachmentFile);
-        if (uploaded) {
-            attachmentData = {
-                attachment_path: uploaded.path,
-                attachment_name: uploaded.name
-            };
-        }
+        if (uploaded) attachmentData = { attachment_path: uploaded.path, attachment_name: uploaded.name };
     }
-
     const row = {
         user_id: AppState.user.id,
         user_name: AppState.profile?.full_name || 'Karyawan',
@@ -312,44 +432,33 @@ async function saveEmployeeActivity(payload, attachmentFile = null) {
         updated_at: new Date().toISOString(),
         ...attachmentData
     };
-
     const query = payload.id
         ? supabaseClient.from('employee_activities').update(row).eq('id', payload.id)
         : supabaseClient.from('employee_activities').insert([row]);
-
     const { error } = await query;
-    if (error) {
-        showToast(`Gagal menyimpan laporan: ${error.message}`, 'error');
-        return false;
-    }
+    if (error) { showToast(`Gagal menyimpan laporan: ${error.message}`, 'error'); return false; }
     showToast('Laporan aktivitas berhasil disimpan.', 'success');
     return true;
 }
 
-// 10. MODUL PROFIL SAYA (GENDER, PENDIDIKAN, PENGALAMAN KERJA, TTD DIREKTUR)
+// 11. MODUL PROFIL SAYA & TTD DIREKTUR
 async function updateOwnProfileBiodata(payload) {
     if (!supabaseClient || !AppState.user) return false;
-    const updateData = {
-        gender: payload.gender || null,
-        birth_place: payload.birth_place || null,
-        birth_date: payload.birth_date || null,
-        address: payload.address || null,
-        religion: payload.religion || null,
-        education_history: payload.education_history || null,
-        education_json: Array.isArray(payload.education_json) ? payload.education_json : [],
-        work_experience_json: Array.isArray(payload.work_experience_json) ? payload.work_experience_json : [],
-        document_labels_json: payload.document_labels_json || {}
-    };
-
     const { error } = await supabaseClient
         .from('profiles')
-        .update(updateData)
+        .update({
+            gender: payload.gender || null,
+            birth_place: payload.birth_place || null,
+            birth_date: payload.birth_date || null,
+            address: payload.address || null,
+            religion: payload.religion || null,
+            education_history: payload.education_history || null,
+            education_json: Array.isArray(payload.education_json) ? payload.education_json : [],
+            work_experience_json: Array.isArray(payload.work_experience_json) ? payload.work_experience_json : [],
+            document_labels_json: payload.document_labels_json || {}
+        })
         .eq('id', AppState.user.id);
-
-    if (error) {
-        showToast(`Gagal memperbarui profil: ${error.message}`, 'error');
-        return false;
-    }
+    if (error) { showToast(`Gagal memperbarui profil: ${error.message}`, 'error'); return false; }
     showToast('Biodata profil berhasil diperbarui.', 'success');
     return true;
 }
@@ -358,38 +467,25 @@ async function uploadDirectorSignature(file) {
     if (!supabaseClient || !AppState.user) return false;
     const uploaded = await uploadFileToBucket('employee-docs', `${AppState.user.id}/signature`, file);
     if (!uploaded) return false;
-
     const { error } = await supabaseClient
         .from('profiles')
         .update({ signature_path: uploaded.path })
         .eq('id', AppState.user.id);
-
-    if (error) {
-        showToast(`Gagal menyimpan tanda tangan: ${error.message}`, 'error');
-        return false;
-    }
+    if (error) { showToast(`Gagal menyimpan tanda tangan: ${error.message}`, 'error'); return false; }
     if (AppState.profile) AppState.profile.signature_path = uploaded.path;
     showToast('Tanda tangan berhasil disimpan untuk invoice otomatis.', 'success');
     return true;
 }
 
-// 11. MODUL FAT INVOICE: HAPUS KHUSUS SUPER ADMIN & TTD DIREKTUR OTOMATIS
+// 12. MODUL FAT INVOICE: HAPUS KHUSUS SUPER ADMIN & TTD DIREKTUR OTOMATIS
 async function deleteFatInvoice(invoiceId) {
     if (!AppState.isSuperAdmin) {
         showToast('Akses ditolak: Hanya Super Admin yang dapat menghapus invoice.', 'error');
         return false;
     }
     if (!confirm('Yakin ingin menghapus invoice ini secara permanen?')) return false;
-
-    const { error } = await supabaseClient
-        .from('fat_invoices')
-        .delete()
-        .eq('id', invoiceId);
-
-    if (error) {
-        showToast(`Gagal menghapus invoice: ${error.message}`, 'error');
-        return false;
-    }
+    const { error } = await supabaseClient.from('fat_invoices').delete().eq('id', invoiceId);
+    if (error) { showToast(`Gagal menghapus invoice: ${error.message}`, 'error'); return false; }
     showToast('Invoice berhasil dihapus.', 'success');
     return true;
 }
@@ -403,26 +499,91 @@ async function getDirectorSignatureUrl() {
         .not('signature_path', 'is', null)
         .limit(1)
         .maybeSingle();
-
     if (!director?.signature_path) return null;
     const { data: signed } = await supabaseClient.storage
         .from('employee-docs')
         .createSignedUrl(director.signature_path, 3600);
-
     return signed?.signedUrl || null;
 }
 
-// 12. INISIALISASI SAAT HALAMAN DIMUAT
+// 13. UI INTERACTIVITY (THEME, PASSWORD TOGGLE, SIDEBAR)
+function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('tkn_theme', theme);
+    AppState.theme = theme;
+    document.querySelectorAll('.icon-sun').forEach(el => el.classList.toggle('hidden', theme === 'dark'));
+    document.querySelectorAll('.icon-moon').forEach(el => el.classList.toggle('hidden', theme !== 'dark'));
+}
+
+function bindPasswordToggle(btnId, inputId) {
+    const btn = document.getElementById(btnId);
+    const input = document.getElementById(inputId);
+    if (!btn || !input) return;
+    btn.addEventListener('click', () => {
+        const isPw = input.type === 'password';
+        input.type = isPw ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', String(isPw));
+        btn.querySelector('.icon-eye')?.classList.toggle('hidden', isPw);
+        btn.querySelector('.icon-eye-off')?.classList.toggle('hidden', !isPw);
+    });
+}
+
+// 14. INISIALISASI EVENT LISTENER SAAT DOM SIAP
 document.addEventListener('DOMContentLoaded', async () => {
+    applyTheme(AppState.theme);
+
+    // Form Auth Handlers (Mencegah POST bawaan / Error 405 di GitHub Pages)
+    document.getElementById('loginForm')?.addEventListener('submit', handleLoginSubmit);
+    document.getElementById('forgotPasswordForm')?.addEventListener('submit', handleForgotPasswordSubmit);
+    document.getElementById('recoveryForm')?.addEventListener('submit', handleRecoverySubmit);
+    document.getElementById('logoutButton')?.addEventListener('click', handleLogout);
+
+    // Navigasi antar view login
+    document.getElementById('forgotPasswordLink')?.addEventListener('click', () => switchAuthView('forgotPasswordView'));
+    document.getElementById('backToLoginFromForgot')?.addEventListener('click', () => switchAuthView('loginView'));
+    document.getElementById('cancelRecoveryButton')?.addEventListener('click', () => switchAuthView('loginView'));
+
+    // Toggle Password
+    bindPasswordToggle('togglePassword', 'password');
+    bindPasswordToggle('toggleNewPassword', 'newPassword');
+    bindPasswordToggle('toggleConfirmPassword', 'confirmPassword');
+
+    // Theme Toggle
+    document.getElementById('loginThemeToggle')?.addEventListener('click', () => applyTheme(AppState.theme === 'dark' ? 'light' : 'dark'));
+    document.getElementById('appThemeToggle')?.addEventListener('click', () => applyTheme(AppState.theme === 'dark' ? 'light' : 'dark'));
+
+    // Sidebar Toggle
+    document.getElementById('toggleSidebar')?.addEventListener('click', () => {
+        const sidebar = document.getElementById('sidebar');
+        const mainArea = document.getElementById('mainArea');
+        if (window.innerWidth <= 720) {
+            sidebar?.classList.toggle('mobile-open');
+            document.getElementById('sidebarBackdrop')?.classList.toggle('hidden');
+        } else {
+            sidebar?.classList.toggle('collapsed');
+            mainArea?.classList.toggle('expanded');
+        }
+    });
+    document.getElementById('sidebarBackdrop')?.addEventListener('click', () => {
+        document.getElementById('sidebar')?.classList.remove('mobile-open');
+        document.getElementById('sidebarBackdrop')?.classList.add('hidden');
+    });
+
+    // Cek sesi aktif saat pertama kali dibuka
     if (supabaseClient) {
         const profile = await loadCurrentUser();
         if (profile) {
+            showAppPage(profile);
             console.log(`[BMS TKN] Login sebagai ${profile.full_name} (${profile.role})`);
+        } else {
+            showLoginPage();
         }
+    } else {
+        showLoginPage();
     }
 });
 
-// Ekspor fungsi ke window agar mudah dipanggil dari HTML
+// Ekspor fungsi ke window
 window.BMS = {
     AppState,
     escapeHtml,
