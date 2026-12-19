@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0f172a">
-    <title>PT Trimadara Karya Nusantara | Corporate Management System</title>
+    <title>PT Trimadara Karya Nusantara | Business Management System</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="logo-icon.png">
@@ -83,10 +83,10 @@
                     </div>
                 </div>
 
-                <h1>Corporate Management<br><span>System</span></h1>
+                <h1>Business Management<br><span>System</span></h1>
 
                 <p class="brand-tagline" data-i18n="login.tagline">
-                    Integrated Corporate Governance, Manpower, Project &amp; FAT Platform for a Connected and Sustainable Future.
+                    Integrated Business Governance, Manpower, Project &amp; FAT Platform for a Connected and Sustainable Future.
                 </p>
 
                 <div class="brand-feature-strip">
@@ -329,7 +329,14 @@
                     <span class="sidebar-text" data-i18n="nav.dashboard">Dashboard</span>
                 </button>
 
-                <button type="button" class="menu-item" data-page="company" data-tooltip="Company Profile">
+                <button type="button" class="menu-item hidden" data-page="activity" id="activityMenu" data-tooltip="Aktivitas Perusahaan">
+                    <span class="menu-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    </span>
+                    <span class="sidebar-text" data-i18n="nav.activity">Aktivitas Perusahaan</span>
+                </button>
+
+                <button type="button" class="menu-item" data-page="company" id="companyMenu" data-tooltip="Company Profile">
                     <span class="menu-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01M9 13h.01M9 17h.01"/></svg>
                     </span>
@@ -338,25 +345,32 @@
 
                 <div class="menu-label" data-i18n="nav.grpOps">OPERASIONAL</div>
 
-                <button type="button" class="menu-item" data-page="manpower" data-tooltip="Management Manpower">
+                <button type="button" class="menu-item" data-page="manpower" id="manpowerMenu" data-tooltip="Management Manpower">
                     <span class="menu-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                     </span>
                     <span class="sidebar-text" data-i18n="nav.manpower">Management Manpower</span>
                 </button>
 
-                <button type="button" class="menu-item" data-page="project" data-tooltip="Management Project">
+                <button type="button" class="menu-item" data-page="project" id="projectMenu" data-tooltip="Management Project">
                     <span class="menu-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                     </span>
                     <span class="sidebar-text" data-i18n="nav.project">Management Project</span>
                 </button>
 
+                <button type="button" class="menu-item hidden" data-page="empReports" id="empReportsMenu" data-tooltip="Laporan Kegiatan">
+                    <span class="menu-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span class="sidebar-text" data-i18n="nav.empReports">Laporan Kegiatan</span>
+                </button>
+
                 <button type="button" class="menu-item" data-page="finance" id="financeMenu" data-tooltip="Finance, Accounting & Tax (FAT)">
                     <span class="menu-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </span>
-                    <span class="sidebar-text" data-i18n="nav.finance">Finance, Accounting &amp; Tax (FAT)</span>
+                    <span class="sidebar-text" id="financeMenuText" data-i18n="nav.finance">Finance, Accounting &amp; Tax (FAT)</span>
                 </button>
 
                 <button type="button" class="menu-item hidden" data-page="reports" id="reportsMenu" data-tooltip="Rekap Laporan">
@@ -393,7 +407,7 @@
                     </div>
                 </div>
                 <div class="sidebar-version-row sidebar-text">
-                    <span>TKN CMS</span>
+                    <span>TKN BMS</span>
                     <span class="version-pill">v2.0</span>
                 </div>
             </div>
@@ -414,16 +428,9 @@
                 </div>
 
                 <div class="navbar-right">
-                    <!-- Idle Session Timer Pill -->
-                    <div class="session-pill" id="sessionPill" title="Batas waktu tidak aktif sebelum auto logout">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        <span id="sessionCountdown">15:00</span>
-                        <select id="idleTimeoutSelect" class="idle-select" title="Atur waktu auto logout">
-                            <option value="5">5m</option>
-                            <option value="15" selected>15m</option>
-                            <option value="30">30m</option>
-                            <option value="60">60m</option>
-                        </select>
+                    <!-- Hidden Idle Session Timer Pill (auto-logout 10 menit aktif di latar belakang) -->
+                    <div class="session-pill hidden" id="sessionPill" aria-hidden="true">
+                        <span id="sessionCountdown">10:00</span>
                     </div>
 
                     <!-- Language Toggle -->
