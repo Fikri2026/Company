@@ -1,14 +1,8 @@
 // =================================================================
 // PT TRIMADARA KARYA NUSANTARA - BUSINESS MANAGEMENT SYSTEM v2.1
-// File: script.js (FIXED: Login Handler + Anti 405 Not Allowed)
-// Fitur: Login/Logout Supabase, Forgot & Recovery Password,
-//        Toggle Password, Theme & Lang Toggle, Auto-logout 10 menit,
-//        Pengumuman + WhatsApp, Dokumen Company, Aktivitas Karyawan,
-//        Profil Saya (Gender, Pendidikan, Pengalaman, TTD Direktur),
-//        Hapus Invoice khusus Super Admin
+// File: script.js (FULL RENDERER + NAVIGATION + CRUD + EXPORT)
 // =================================================================
 
-// 1. KONFIGURASI SUPABASE
 const SUPABASE_URL = window.SUPABASE_URL || 'https://bdprhmhyepzilrytnvjp.supabase.co';
 const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_EZuEUGMFF4FwVoUXl_Qf7A_ddJMfB8o';
 
@@ -16,7 +10,6 @@ const supabaseClient = (typeof window.supabase !== 'undefined' && SUPABASE_URL &
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
-// 2. STATE GLOBAL
 const AppState = {
     user: null,
     profile: null,
@@ -24,13 +17,26 @@ const AppState = {
     isSuperAdmin: false,
     isManagement: false,
     isFatSpv: false,
+    currentPage: 'dashboard',
     inactivityTimer: null,
-    inactivityLimitMs: 10 * 60 * 1000, // 10 Menit auto-logout
+    inactivityLimitMs: 10 * 60 * 1000,
     language: localStorage.getItem('tkn_lang') || 'id',
-    theme: localStorage.getItem('tkn_theme') || 'light'
+    theme: localStorage.getItem('tkn_theme') || 'light',
+    cache: {
+        profiles: [],
+        employees: [],
+        projects: [],
+        announcements: [],
+        companyDocs: [],
+        activities: [],
+        invoices: [],
+        expenses: [],
+        transactions: [],
+        kpi: null
+    }
 };
 
-// 3. UTILITAS UMUM & KEAMANAN (ANTI-XSS)
+// ------------------ UTILITAS ------------------
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -42,12 +48,11 @@ function escapeHtml(str) {
 }
 
 function formatRupiah(num) {
-    const val = Number(num) || 0;
     return new Intl.NumberFormat('id-ID', {
         style: 'currency',
         currency: 'IDR',
         minimumFractionDigits: 0
-    }).format(val);
+    }).format(Number(num) || 0);
 }
 
 function formatDateID(dateStr) {
@@ -57,6 +62,17 @@ function formatDateID(dateStr) {
     return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
+function formatRoleLabel(role) {
+    const map = {
+        super_admin: 'Super Admin',
+        komisaris_utama: 'Komisaris Utama',
+        komisaris: 'Komisaris',
+        direktur: 'Direktur',
+        karyawan: 'Karyawan'
+    };
+    return map[role] || 'Karyawan';
+}
+
 function showMessage(el, text, type = 'error') {
     if (!el) return;
     el.className = `login-message ${type}`;
@@ -64,24 +80,43 @@ function showMessage(el, text, type = 'error') {
 }
 
 function showToast(message, type = 'info') {
-    let container = document.getElementById('toastContainer') || document.getElementById('toast-container');
+    let container = document.getElementById('toastContainer');
     if (!container) {
         container = document.createElement('div');
         container.id = 'toastContainer';
         container.className = 'toast-container';
         document.body.appendChild(container);
     }
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-    container.appendChild(toast);
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
     setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-    }, 3500);
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+    }, 3200);
 }
 
-// 4. AUTO-LOGOUT 10 MENIT TANPA AKTIVITAS (SEMUA ROLE)
+function openModal(title, bodyHtml, footerHtml = '') {
+    const overlay = document.getElementById('appModal');
+    const titleEl = document.getElementById('appModalTitle');
+    const bodyEl = document.getElementById('appModalBody');
+    const footerEl = document.getElementById('appModalFooter');
+    if (!overlay || !bodyEl) return;
+    if (titleEl) titleEl.textContent = title;
+    bodyEl.innerHTML = bodyHtml;
+    if (footerEl) {
+        footerEl.innerHTML = footerHtml;
+        footerEl.classList.toggle('hidden', !footerHtml);
+    }
+    overlay.classList.remove('hidden');
+}
+
+function closeModal() {
+    document.getElementById('appModal')?.classList.add('hidden');
+}
+
+// ------------------ AUTO LOGOUT 10 MENIT ------------------
 function resetInactivityTimer() {
     if (!AppState.user) return;
     if (AppState.inactivityTimer) clearTimeout(AppState.inactivityTimer);
@@ -92,16 +127,22 @@ function resetInactivityTimer() {
 }
 
 function initInactivityTracker() {
-    const countdownEl = document.getElementById('sessionCountdown') || document.getElementById('session-countdown');
+    const countdownEl = document.getElementById('sessionCountdown');
     if (countdownEl) countdownEl.style.display = 'none';
-
     ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
         document.addEventListener(evt, resetInactivityTimer, { passive: true });
     });
     resetInactivityTimer();
 }
 
-// 5. UI HELPERS (LOGIN PAGE <-> APP PAGE)
+// ------------------ AUTH & VIEW ------------------
+function switchAuthView(viewId) {
+    ['loginView', 'forgotPasswordView', 'recoveryView'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', id !== viewId);
+    });
+}
+
 function showLoginPage() {
     document.getElementById('loginPage')?.classList.remove('hidden');
     document.getElementById('appPage')?.classList.add('hidden');
@@ -116,15 +157,14 @@ function showAppPage(profile) {
     const roleLabel = formatRoleLabel(AppState.role);
     const initial = (fullName.trim().charAt(0) || 'T').toUpperCase();
 
-    const setElText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setElText('userName', fullName);
-    setElText('userRole', roleLabel);
-    setElText('sidebarUserName', fullName);
-    setElText('sidebarUserRole', roleLabel);
-    setElText('userAvatar', initial);
-    setElText('sidebarUserAvatar', initial);
+    const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setText('userName', fullName);
+    setText('userRole', roleLabel);
+    setText('sidebarUserName', fullName);
+    setText('sidebarUserRole', roleLabel);
+    setText('userAvatar', initial);
+    setText('sidebarUserAvatar', initial);
 
-    // Tampilkan menu sesuai role
     if (AppState.isSuperAdmin || AppState.isManagement) {
         document.getElementById('activityMenu')?.classList.remove('hidden');
         document.getElementById('reportsMenu')?.classList.remove('hidden');
@@ -137,27 +177,9 @@ function showAppPage(profile) {
     }
 
     document.title = 'PT Trimadara Karya Nusantara | Business Management System';
+    navigateTo(AppState.currentPage || 'dashboard');
 }
 
-function formatRoleLabel(role) {
-    const map = {
-        super_admin: 'Super Admin',
-        komisaris_utama: 'Komisaris Utama',
-        komisaris: 'Komisaris',
-        direktur: 'Direktur',
-        karyawan: 'Karyawan'
-    };
-    return map[role] || 'Karyawan';
-}
-
-function switchAuthView(viewId) {
-    ['loginView', 'forgotPasswordView', 'recoveryView'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.classList.toggle('hidden', id !== viewId);
-    });
-}
-
-// 6. AUTENTIKASI & ROLE CHECK
 async function loadCurrentUser() {
     if (!supabaseClient) return null;
     const { data: { session }, error } = await supabaseClient.auth.getSession();
@@ -170,12 +192,7 @@ async function loadCurrentUser() {
         .eq('id', session.user.id)
         .maybeSingle();
 
-    if (profErr || !profile) {
-        console.warn('Profil belum ditemukan atau RLS menolak:', profErr?.message);
-        return null;
-    }
-    if (profile.is_active === false) {
-        await supabaseClient.auth.signOut();
+    if (profErr || !profile || profile.is_active === false) {
         return null;
     }
 
@@ -192,59 +209,46 @@ async function loadCurrentUser() {
 }
 
 async function handleLoginSubmit(e) {
-    // PENTING: Mencegah browser mengirim HTTP POST ke GitHub Pages (405 Not Allowed)
     e.preventDefault();
-
-    const emailInput = document.getElementById('email');
-    const passwordInput = document.getElementById('password');
+    const email = (document.getElementById('email')?.value || '').trim();
+    const password = document.getElementById('password')?.value || '';
     const loginBtn = document.getElementById('loginButton');
     const loginMsg = document.getElementById('loginMessage');
-
-    const email = (emailInput?.value || '').trim();
-    const password = passwordInput?.value || '';
 
     if (!email || !password) {
         showMessage(loginMsg, 'Email dan kata sandi wajib diisi.', 'error');
         return;
     }
     if (!supabaseClient) {
-        showMessage(loginMsg, 'Koneksi Supabase gagal dimuat. Periksa internet atau CDN Supabase.', 'error');
+        showMessage(loginMsg, 'Koneksi Supabase belum siap.', 'error');
         return;
     }
 
-    if (loginBtn) {
-        loginBtn.disabled = true;
-        loginBtn.style.opacity = '0.7';
-    }
+    if (loginBtn) loginBtn.disabled = true;
     showMessage(loginMsg, 'Memverifikasi akun...', 'info');
 
     try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
-            showMessage(loginMsg, error.message || 'Email atau kata sandi salah.', 'error');
+            showMessage(loginMsg, error.message || 'Login gagal.', 'error');
             return;
         }
         if (!data?.session) {
-            showMessage(loginMsg, 'Sesi login tidak diterima. Coba muat ulang halaman.', 'error');
+            showMessage(loginMsg, 'Sesi tidak ditemukan.', 'error');
             return;
         }
-
         const profile = await loadCurrentUser();
         if (!profile) {
-            showMessage(loginMsg, 'Akun terautentikasi, tetapi data profil tidak ditemukan atau nonaktif di tabel profiles.', 'error');
+            showMessage(loginMsg, 'Profil tidak ditemukan atau nonaktif di tabel profiles.', 'error');
             return;
         }
-
-        showMessage(loginMsg, 'Login berhasil! Memuat dashboard...', 'success');
+        showMessage(loginMsg, 'Login berhasil!', 'success');
         showAppPage(profile);
         showToast(`Selamat datang, ${profile.full_name || email}!`, 'success');
     } catch (err) {
-        showMessage(loginMsg, `Terjadi kesalahan: ${err.message}`, 'error');
+        showMessage(loginMsg, `Error: ${err.message}`, 'error');
     } finally {
-        if (loginBtn) {
-            loginBtn.disabled = false;
-            loginBtn.style.opacity = '1';
-        }
+        if (loginBtn) loginBtn.disabled = false;
     }
 }
 
@@ -253,16 +257,11 @@ async function handleForgotPasswordSubmit(e) {
     const email = (document.getElementById('resetEmail')?.value || '').trim();
     const msgEl = document.getElementById('forgotMessage');
     if (!email || !supabaseClient) return;
-
     showMessage(msgEl, 'Mengirim tautan reset...', 'info');
     const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
         redirectTo: window.location.origin + window.location.pathname
     });
-    if (error) {
-        showMessage(msgEl, error.message, 'error');
-    } else {
-        showMessage(msgEl, 'Tautan reset password telah dikirim ke email Anda.', 'success');
-    }
+    showMessage(msgEl, error ? error.message : 'Tautan reset dikirim ke email.', error ? 'error' : 'success');
 }
 
 async function handleRecoverySubmit(e) {
@@ -270,22 +269,12 @@ async function handleRecoverySubmit(e) {
     const newPw = document.getElementById('newPassword')?.value || '';
     const confirmPw = document.getElementById('confirmPassword')?.value || '';
     const msgEl = document.getElementById('recoveryMessage');
-
-    if (newPw.length < 8) {
-        showMessage(msgEl, 'Password minimal 8 karakter.', 'error');
-        return;
-    }
-    if (newPw !== confirmPw) {
-        showMessage(msgEl, 'Konfirmasi password tidak cocok.', 'error');
-        return;
-    }
+    if (newPw.length < 8) return showMessage(msgEl, 'Password minimal 8 karakter.', 'error');
+    if (newPw !== confirmPw) return showMessage(msgEl, 'Konfirmasi password tidak cocok.', 'error');
     const { error } = await supabaseClient.auth.updateUser({ password: newPw });
-    if (error) {
-        showMessage(msgEl, error.message, 'error');
-    } else {
-        showMessage(msgEl, 'Password berhasil diperbarui. Silakan login kembali.', 'success');
-        setTimeout(() => switchAuthView('loginView'), 1500);
-    }
+    if (error) return showMessage(msgEl, error.message, 'error');
+    showMessage(msgEl, 'Password diperbarui. Silakan login.', 'success');
+    setTimeout(() => switchAuthView('loginView'), 1400);
 }
 
 async function handleLogout() {
@@ -294,219 +283,548 @@ async function handleLogout() {
     AppState.user = null;
     AppState.profile = null;
     showLoginPage();
-    showToast('Anda telah keluar dari sistem.', 'info');
+    showToast('Anda telah logout.', 'info');
 }
 
-// 7. UPLOAD FILE HELPER (STORAGE SUPABASE)
+// ------------------ STORAGE & DATA FETCHERS ------------------
 async function uploadFileToBucket(bucket, folder, file) {
     if (!supabaseClient || !file) return null;
     const ext = file.name.split('.').pop();
-    const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const filePath = `${folder}/${safeName}`;
-
-    const { error } = await supabaseClient.storage
-        .from(bucket)
-        .upload(filePath, file, { upsert: true });
-
+    const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await supabaseClient.storage.from(bucket).upload(path, file, { upsert: true });
     if (error) {
-        showToast(`Gagal mengunggah file: ${error.message}`, 'error');
+        showToast(`Upload gagal: ${error.message}`, 'error');
         return null;
     }
-    return { path: filePath, name: file.name };
+    return { path, name: file.name };
 }
 
-// 8. MODUL PENGUMUMAN & RECENT ACTIVITY
-async function fetchAnnouncements() {
+async function safeSelect(table, orderCol = 'created_at', asc = false) {
     if (!supabaseClient) return [];
-    const { data, error } = await supabaseClient
-        .from('announcements')
-        .select('*')
-        .order('announcement_date', { ascending: false })
-        .order('created_at', { ascending: false });
-    if (error) { console.error('Error fetchAnnouncements:', error); return []; }
+    const { data, error } = await supabaseClient.from(table).select('*').order(orderCol, { ascending: asc });
+    if (error) {
+        console.warn(`[BMS] Query ${table}:`, error.message);
+        return [];
+    }
     return data || [];
 }
 
-async function saveAnnouncement(payload, attachmentFile = null) {
+async function refreshCoreData() {
+    const [profiles, employees, projects, announcements, companyDocs, activities, invoices, expenses, transactions] = await Promise.all([
+        safeSelect('profiles', 'full_name', true),
+        safeSelect('employees', 'full_name', true),
+        safeSelect('projects', 'created_at', false),
+        safeSelect('announcements', 'announcement_date', false),
+        safeSelect('company_documents', 'created_at', false),
+        safeSelect('employee_activities', 'activity_date', false),
+        safeSelect('fat_invoices', 'created_at', false),
+        safeSelect('fat_expenses', 'expense_date', false),
+        safeSelect('finance_transactions', 'created_at', false)
+    ]);
+    AppState.cache = { profiles, employees, projects, announcements, companyDocs, activities, invoices, expenses, transactions };
+}
+
+// ------------------ NAVIGATION & RENDERER ------------------
+const PAGE_TITLES = {
+    dashboard: 'Dashboard',
+    activity: 'Aktivitas Perusahaan',
+    company: 'Company Profile',
+    manpower: 'Management Manpower',
+    project: 'Management Project',
+    empReports: 'Laporan Kegiatan',
+    finance: 'Finance, Accounting & Tax (FAT)',
+    reports: 'Rekap Laporan',
+    profile: 'Profil Saya',
+    settings: 'Setting Akun'
+};
+
+async function navigateTo(page) {
+    AppState.currentPage = page;
+    document.querySelectorAll('.sidebar-menu .menu-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.page === page);
+    });
+    const titleEl = document.getElementById('navbarTitle');
+    if (titleEl) titleEl.textContent = PAGE_TITLES[page] || 'Dashboard';
+
+    // Tutup sidebar di mobile
+    if (window.innerWidth <= 720) {
+        document.getElementById('sidebar')?.classList.remove('mobile-open');
+        document.getElementById('sidebarBackdrop')?.classList.add('hidden');
+    }
+
+    const container = document.getElementById('pageContent');
+    if (!container) return;
+    container.innerHTML = `<div class="dashboard-panel"><div class="empty-state">Memuat data ${escapeHtml(PAGE_TITLES[page] || page)}...</div></div>`;
+
+    await refreshCoreData();
+
+    switch (page) {
+        case 'dashboard': renderDashboard(container); break;
+        case 'activity': renderAnnouncementsPage(container); break;
+        case 'company': renderCompanyProfile(container); break;
+        case 'manpower': renderManpowerPage(container); break;
+        case 'project': renderProjectPage(container); break;
+        case 'empReports': renderEmployeeReportsPage(container); break;
+        case 'finance': renderFinancePage(container); break;
+        case 'reports': renderReportsPage(container); break;
+        case 'profile': renderProfilePage(container); break;
+        case 'settings': renderSettingsPage(container); break;
+        default: renderDashboard(container);
+    }
+}
+
+function renderDashboard(container) {
+    const { profiles, employees, projects, announcements, invoices, expenses } = AppState.cache;
+    const totalManpower = employees.length || profiles.length;
+    const activeProjects = projects.filter(p => (p.status || '').toLowerCase() !== 'completed').length;
+    const totalInvoice = invoices.reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
+    const totalExpense = expenses.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const publishedAnn = announcements.filter(a => a.status === 'published');
+
+    container.innerHTML = `
+        <div class="welcome-card">
+            <h2>Selamat Datang, ${escapeHtml(AppState.profile?.full_name || 'Super Admin')}</h2>
+            <p>Business Management System PT Trimadara Karya Nusantara — Kelola pengumuman, profil perusahaan, manpower, proyek, laporan kegiatan, dan FAT secara terpusat.</p>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-card accent-blue"><span>Total Man Power</span><strong>${totalManpower}</strong><div class="stat-note">Akun &amp; karyawan terdaftar</div></div>
+            <div class="stat-card"><span>Proyek Aktif</span><strong>${activeProjects}</strong><div class="stat-note">Total ${projects.length} proyek</div></div>
+            <div class="stat-card accent-green"><span>Total Invoice</span><strong>${formatRupiah(totalInvoice)}</strong><div class="stat-note">${invoices.length} invoice</div></div>
+            <div class="stat-card accent-amber"><span>Total Pengeluaran</span><strong>${formatRupiah(totalExpense)}</strong><div class="stat-note">${expenses.length} pengajuan</div></div>
+        </div>
+        <div class="dashboard-panel">
+            <div class="section-header-row">
+                <h3>Pengumuman &amp; Aktivitas Terbaru</h3>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="window.BMS.navigateTo('activity')">Lihat Semua</button>
+            </div>
+            ${publishedAnn.length ? `
+                <ul class="activity-list">
+                    ${publishedAnn.slice(0, 5).map(a => `
+                        <li class="activity-item">
+                            <div>
+                                <strong>${escapeHtml(a.title)}</strong>
+                                <div class="activity-meta">${escapeHtml(a.category || 'Umum')} • ${formatDateID(a.announcement_date)} • Oleh ${escapeHtml(a.sender_name || '-')}</div>
+                            </div>
+                            <span class="badge badge-blue">${escapeHtml(a.target_audience || 'Semua')}</span>
+                        </li>
+                    `).join('')}
+                </ul>
+            ` : `<div class="empty-state">Belum ada pengumuman yang dipublikasikan.</div>`}
+        </div>
+    `;
+}
+
+function renderAnnouncementsPage(container) {
+    const list = AppState.cache.announcements;
+    container.innerHTML = `
+        <div class="page-heading">
+            <div><h2>Aktivitas Perusahaan &amp; Pengumuman</h2><p>Pusat informasi resmi PT Trimadara Karya Nusantara</p></div>
+            ${AppState.isSuperAdmin ? `<button type="button" class="btn btn-primary" id="btnNewAnnouncement">+ Buat Pengumuman</button>` : ''}
+        </div>
+        <div class="announcement-grid">
+            ${list.length ? list.map(a => `
+                <div class="announcement-card ${a.status === 'draft' ? 'is-draft' : ''}">
+                    <div class="announcement-meta-row">
+                        <span class="badge ${a.status === 'published' ? 'badge-green' : 'badge-amber'}">${escapeHtml(a.status)}</span>
+                        <span>${formatDateID(a.announcement_date)}</span>
+                    </div>
+                    <div class="announcement-title">${escapeHtml(a.title)}</div>
+                    <div class="announcement-body">${escapeHtml(a.content)}</div>
+                    <div class="announcement-footer">
+                        <span class="cell-sub">${escapeHtml(a.sender_name || '-')} • ${escapeHtml(a.target_audience || 'Semua')}</span>
+                        <div class="cell-actions">
+                            <button type="button" class="btn btn-whatsapp btn-xs" onclick="window.BMS.shareAnnouncementWA('${a.id}')">WhatsApp</button>
+                            ${AppState.isSuperAdmin ? `<button type="button" class="btn btn-danger btn-xs" onclick="window.BMS.deleteAnnouncement('${a.id}')">Hapus</button>` : ''}
+                        </div>
+                    </div>
+                </div>
+            `).join('') : `<div class="dashboard-panel"><div class="empty-state">Belum ada pengumuman.</div></div>`}
+        </div>
+    `;
+
+    document.getElementById('btnNewAnnouncement')?.addEventListener('click', () => {
+        openModal('Buat Pengumuman Baru', `
+            <form id="announcementForm">
+                <div class="form-group"><label>Judul</label><input type="text" id="annTitle" required></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Kategori</label><input type="text" id="annCategory" value="Umum"></div>
+                    <div class="form-group"><label>Target Audiens</label><select id="annAudience"><option>Semua</option><option>Manajemen</option><option>Karyawan</option><option>FAT</option></select></div>
+                </div>
+                <div class="form-group"><label>Isi Pengumuman</label><textarea id="annContent" required></textarea></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Status</label><select id="annStatus"><option value="published">Publikasikan</option><option value="draft">Simpan Draf</option></select></div>
+                    <div class="form-group"><label style="display:flex;align-items:center;gap:8px;margin-top:24px;"><input type="checkbox" id="annWA"> Kirim ke WhatsApp</label></div>
+                </div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Simpan</button></div>
+            </form>
+        `);
+        document.getElementById('announcementForm')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const payload = {
+                title: document.getElementById('annTitle').value.trim(),
+                category: document.getElementById('annCategory').value.trim() || 'Umum',
+                target_audience: document.getElementById('annAudience').value,
+                content: document.getElementById('annContent').value.trim(),
+                status: document.getElementById('annStatus').value,
+                send_whatsapp: document.getElementById('annWA').checked,
+                sender_name: AppState.profile?.full_name || 'Super Admin',
+                created_by: AppState.user?.id
+            };
+            const { error } = await supabaseClient.from('announcements').insert([payload]);
+            if (error) return showToast(error.message, 'error');
+            closeModal();
+            showToast('Pengumuman disimpan.', 'success');
+            if (payload.send_whatsapp && payload.status === 'published') {
+                const txt = `*${payload.title}*\n\n${payload.content}`;
+                window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener,noreferrer');
+            }
+            navigateTo('activity');
+        });
+    });
+}
+
+function renderCompanyProfile(container) {
+    const docs = AppState.cache.companyDocs;
+    container.innerHTML = `
+        <div class="page-heading">
+            <div><h2>Company Profile</h2><p>PT Trimadara Karya Nusantara — Legalitas &amp; Dokumen Resmi</p></div>
+        </div>
+        <div class="dashboard-panel">
+            <div class="section-header-row">
+                <h3>Dokumen Legalitas (NIB, NPWP, Akta, AHU)</h3>
+                ${(AppState.isSuperAdmin || AppState.role === 'direktur') ? `<button type="button" class="btn btn-primary btn-sm" id="btnUploadCompDoc">+ Unggah Dokumen</button>` : ''}
+            </div>
+            <div class="company-docs-grid">
+                ${docs.length ? docs.map(d => `
+                    <div class="company-doc-card">
+                        <div class="company-doc-type">${escapeHtml(d.doc_type)}</div>
+                        <strong>${escapeHtml(d.doc_title)}</strong>
+                        <div class="company-doc-number">${escapeHtml(d.doc_number || '-')}</div>
+                        <span class="cell-sub">${escapeHtml(d.file_name || '')}</span>
+                    </div>
+                `).join('') : `<div class="empty-state">Belum ada dokumen legalitas diunggah.</div>`}
+            </div>
+        </div>
+    `;
+
+    document.getElementById('btnUploadCompDoc')?.addEventListener('click', () => {
+        openModal('Unggah Dokumen Perusahaan', `
+            <form id="compDocForm">
+                <div class="form-grid">
+                    <div class="form-group"><label>Jenis</label><select id="docType"><option value="nib">NIB</option><option value="npwp">NPWP</option><option value="akta">Akta</option><option value="ahu">AHU</option><option value="lainnya">Lainnya</option></select></div>
+                    <div class="form-group"><label>Nomor Dokumen</label><input type="text" id="docNumber"></div>
+                </div>
+                <div class="form-group"><label>Judul Dokumen</label><input type="text" id="docTitle" required></div>
+                <div class="form-group"><label>File</label><input type="file" id="docFile" required></div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Unggah</button></div>
+            </form>
+        `);
+        document.getElementById('compDocForm')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const file = document.getElementById('docFile').files[0];
+            const docType = document.getElementById('docType').value;
+            const uploaded = await uploadFileToBucket('company-docs', `legal/${docType}`, file);
+            if (!uploaded) return;
+            const { error } = await supabaseClient.from('company_documents').insert([{
+                doc_type: docType,
+                doc_title: document.getElementById('docTitle').value.trim(),
+                doc_number: document.getElementById('docNumber').value.trim(),
+                file_path: uploaded.path,
+                file_name: uploaded.name,
+                uploaded_by: AppState.user?.id
+            }]);
+            if (error) return showToast(error.message, 'error');
+            closeModal();
+            showToast('Dokumen tersimpan.', 'success');
+            navigateTo('company');
+        });
+    });
+}
+
+function renderManpowerPage(container) {
+    const rows = AppState.cache.employees.length ? AppState.cache.employees : AppState.cache.profiles;
+    container.innerHTML = `
+        <div class="page-heading"><div><h2>Management Manpower</h2><p>Total Man Power: ${rows.length}</p></div></div>
+        <div class="dashboard-panel">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Nama</th><th>Role / Posisi</th><th>Departemen</th><th>Status</th></tr></thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr>
+                                <td><strong>${escapeHtml(r.full_name || r.email || '-')}</strong></td>
+                                <td>${escapeHtml(r.position || formatRoleLabel(r.role))}</td>
+                                <td>${escapeHtml(r.department || '-')}</td>
+                                <td><span class="badge ${r.is_active === false ? 'badge-red' : 'badge-green'}">${r.is_active === false ? 'Nonaktif' : 'Aktif'}</span></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function renderProjectPage(container) {
+    const projects = AppState.cache.projects;
+    container.innerHTML = `
+        <div class="page-heading">
+            <div><h2>Management Project</h2><p>Daftar proyek PT Trimadara Karya Nusantara</p></div>
+            ${(AppState.isSuperAdmin || AppState.role === 'direktur') ? `<button type="button" class="btn btn-primary" id="btnNewProject">+ Proyek Baru</button>` : ''}
+        </div>
+        <div class="dashboard-panel">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Nama Proyek</th><th>Klien / Mitra</th><th>Nilai</th><th>Status</th></tr></thead>
+                    <tbody>
+                        ${projects.length ? projects.map(p => `
+                            <tr>
+                                <td><strong>${escapeHtml(p.name || p.title || '-')}</strong></td>
+                                <td>${escapeHtml(p.client_name || p.partner_parties || '-')}</td>
+                                <td>${formatRupiah(p.budget || p.contract_value || 0)}</td>
+                                <td><span class="badge badge-blue">${escapeHtml(p.status || 'aktif')}</span></td>
+                            </tr>
+                        `).join('') : `<tr><td colspan="4" class="empty-state">Belum ada data proyek.</td></tr>`}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+    document.getElementById('btnNewProject')?.addEventListener('click', () => {
+        openModal('Tambah Proyek', `
+            <form id="projForm">
+                <div class="form-group"><label>Nama Proyek</label><input type="text" id="projName" required></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Klien / Mitra</label><input type="text" id="projClient"></div>
+                    <div class="form-group"><label>Nilai Anggaran (IDR)</label><input type="number" id="projBudget" value="0"></div>
+                </div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Simpan</button></div>
+            </form>
+        `);
+        document.getElementById('projForm')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const { error } = await supabaseClient.from('projects').insert([{
+                name: document.getElementById('projName').value.trim(),
+                client_name: document.getElementById('projClient').value.trim(),
+                budget: Number(document.getElementById('projBudget').value) || 0,
+                status: 'aktif'
+            }]);
+            if (error) return showToast(error.message, 'error');
+            closeModal();
+            showToast('Proyek ditambahkan.', 'success');
+            navigateTo('project');
+        });
+    });
+}
+
+function renderEmployeeReportsPage(container) {
+    const acts = AppState.cache.activities;
+    container.innerHTML = `
+        <div class="page-heading">
+            <div><h2>Laporan Kegiatan</h2><p>Aktivitas, event, perjalanan dinas &amp; laporan lapangan</p></div>
+            <button type="button" class="btn btn-primary" id="btnNewActivity">+ Buat Laporan</button>
+        </div>
+        <div class="dashboard-panel">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Tanggal</th><th>Jenis</th><th>Judul</th><th>Pelapor</th><th>Status</th></tr></thead>
+                    <tbody>
+                        ${acts.length ? acts.map(a => `
+                            <tr>
+                                <td>${formatDateID(a.activity_date)}</td>
+                                <td><span class="activity-type-pill ${escapeHtml(a.activity_type)}">${escapeHtml(a.activity_type)}</span></td>
+                                <td><strong>${escapeHtml(a.title)}</strong></td>
+                                <td>${escapeHtml(a.user_name || '-')}</td>
+                                <td><span class="badge badge-blue">${escapeHtml(a.status)}</span></td>
+                            </tr>
+                        `).join('') : `<tr><td colspan="5" class="empty-state">Belum ada laporan kegiatan.</td></tr>`}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+    document.getElementById('btnNewActivity')?.addEventListener('click', () => {
+        openModal('Buat Laporan Kegiatan', `
+            <form id="actForm">
+                <div class="form-grid">
+                    <div class="form-group"><label>Jenis</label><select id="actType"><option value="aktivitas">Aktivitas</option><option value="event">Event</option><option value="perjalanan_dinas">Perjalanan Dinas</option><option value="lapangan">Laporan Lapangan</option></select></div>
+                    <div class="form-group"><label>Tanggal</label><input type="date" id="actDate" value="${new Date().toISOString().split('T')[0]}"></div>
+                </div>
+                <div class="form-group"><label>Judul</label><input type="text" id="actTitle" required></div>
+                <div class="form-group"><label>Lokasi</label><input type="text" id="actLoc"></div>
+                <div class="form-group"><label>Deskripsi</label><textarea id="actDesc"></textarea></div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Kirim Laporan</button></div>
+            </form>
+        `);
+        document.getElementById('actForm')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const { error } = await supabaseClient.from('employee_activities').insert([{
+                user_id: AppState.user.id,
+                user_name: AppState.profile?.full_name || 'Karyawan',
+                activity_type: document.getElementById('actType').value,
+                activity_date: document.getElementById('actDate').value,
+                title: document.getElementById('actTitle').value.trim(),
+                location: document.getElementById('actLoc').value.trim(),
+                description: document.getElementById('actDesc').value.trim(),
+                status: 'submitted'
+            }]);
+            if (error) return showToast(error.message, 'error');
+            closeModal();
+            showToast('Laporan terkirim.', 'success');
+            navigateTo('empReports');
+        });
+    });
+}
+
+function renderFinancePage(container) {
+    const invoices = AppState.cache.invoices;
+    const expenses = AppState.cache.expenses;
+    container.innerHTML = `
+        <div class="page-heading"><div><h2>Finance, Accounting &amp; Tax (FAT)</h2><p>Invoice, pengeluaran &amp; kontrol akses</p></div></div>
+        <div class="dashboard-panel">
+            <h3>Daftar Invoice (${invoices.length})</h3>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>No. Invoice</th><th>Klien</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                        ${invoices.length ? invoices.map(inv => `
+                            <tr>
+                                <td><strong>${escapeHtml(inv.invoice_no)}</strong></td>
+                                <td>${escapeHtml(inv.client_name)}</td>
+                                <td>${formatRupiah(inv.total_amount)}</td>
+                                <td><span class="badge badge-blue">${escapeHtml(inv.status)}</span></td>
+                                <td>${AppState.isSuperAdmin ? `<button type="button" class="btn btn-danger btn-xs" onclick="window.BMS.deleteInvoice('${inv.id}')">Hapus</button>` : '-'}</td>
+                            </tr>
+                        `).join('') : `<tr><td colspan="5" class="empty-state">Belum ada invoice.</td></tr>`}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="dashboard-panel">
+            <h3>Pengajuan Pengeluaran / Reimbursement (${expenses.length})</h3>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Tanggal</th><th>Pemohon</th><th>Kategori</th><th>Jumlah</th><th>Status</th></tr></thead>
+                    <tbody>
+                        ${expenses.length ? expenses.map(ex => `
+                            <tr>
+                                <td>${formatDateID(ex.expense_date)}</td>
+                                <td>${escapeHtml(ex.requester_name)}</td>
+                                <td>${escapeHtml(ex.category)}</td>
+                                <td>${formatRupiah(ex.amount)}</td>
+                                <td><span class="badge badge-amber">${escapeHtml(ex.status)}</span></td>
+                            </tr>
+                        `).join('') : `<tr><td colspan="5" class="empty-state">Belum ada pengeluaran.</td></tr>`}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function renderReportsPage(container) {
+    const { employees, projects, invoices, expenses, activities } = AppState.cache;
+    container.innerHTML = `
+        <div class="page-heading"><div><h2>Rekap Laporan</h2><p>Ringkasan performa &amp; operasional</p></div></div>
+        <div class="stats-grid">
+            <div class="stat-card"><span>Man Power</span><strong>${employees.length}</strong></div>
+            <div class="stat-card"><span>Proyek</span><strong>${projects.length}</strong></div>
+            <div class="stat-card"><span>Invoice</span><strong>${invoices.length}</strong></div>
+            <div class="stat-card"><span>Laporan Kegiatan</span><strong>${activities.length}</strong></div>
+        </div>
+        <div class="dashboard-panel">
+            <p class="system-info-text">
+                <strong>Total Nilai Invoice:</strong> ${formatRupiah(invoices.reduce((s, r) => s + (Number(r.total_amount) || 0), 0))}<br>
+                <strong>Total Pengeluaran:</strong> ${formatRupiah(expenses.reduce((s, r) => s + (Number(r.amount) || 0), 0))}
+            </p>
+        </div>
+    `;
+}
+
+function renderProfilePage(container) {
+    const p = AppState.profile || {};
+    container.innerHTML = `
+        <div class="page-heading"><div><h2>Profil Saya</h2><p>Biodata &amp; pengaturan akun</p></div></div>
+        <div class="dashboard-panel">
+            <form id="profileForm">
+                <div class="form-grid">
+                    <div class="form-group"><label>Nama Lengkap</label><input type="text" value="${escapeHtml(p.full_name || '')}" disabled></div>
+                    <div class="form-group"><label>Jenis Kelamin</label><select id="profGender"><option value="">-</option><option value="Laki-laki" ${p.gender === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option><option value="Perempuan" ${p.gender === 'Perempuan' ? 'selected' : ''}>Perempuan</option></select></div>
+                    <div class="form-group"><label>Tempat Lahir</label><input type="text" id="profBirthPlace" value="${escapeHtml(p.birth_place || '')}"></div>
+                    <div class="form-group"><label>Tanggal Lahir</label><input type="date" id="profBirthDate" value="${escapeHtml(p.birth_date || '')}"></div>
+                </div>
+                <div class="form-group"><label>Alamat</label><textarea id="profAddress">${escapeHtml(p.address || '')}</textarea></div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Simpan Profil</button></div>
+            </form>
+        </div>
+    `;
+    document.getElementById('profileForm')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const { error } = await supabaseClient.from('profiles').update({
+            gender: document.getElementById('profGender').value || null,
+            birth_place: document.getElementById('profBirthPlace').value.trim() || null,
+            birth_date: document.getElementById('profBirthDate').value || null,
+            address: document.getElementById('profAddress').value.trim() || null
+        }).eq('id', AppState.user.id);
+        if (error) return showToast(error.message, 'error');
+        showToast('Profil diperbarui.', 'success');
+        await loadCurrentUser();
+        renderProfilePage(container);
+    });
+}
+
+function renderSettingsPage(container) {
     if (!AppState.isSuperAdmin) {
-        showToast('Hanya Super Admin yang dapat mengelola pengumuman.', 'error');
-        return false;
+        container.innerHTML = `<div class="dashboard-panel"><div class="inline-notice error">Hanya Super Admin yang dapat mengakses Setting Akun.</div></div>`;
+        return;
     }
-    let attachmentData = {};
-    if (attachmentFile) {
-        const uploaded = await uploadFileToBucket('company-docs', 'announcements', attachmentFile);
-        if (uploaded) attachmentData = { attachment_path: uploaded.path, attachment_name: uploaded.name };
-    }
-    const row = {
-        title: payload.title,
-        category: payload.category || 'Umum',
-        format: payload.format || 'Teks',
-        content: payload.content,
-        announcement_date: payload.announcement_date || new Date().toISOString().split('T')[0],
-        sender_name: payload.sender_name || AppState.profile?.full_name || 'Super Admin',
-        target_audience: payload.target_audience || 'Semua',
-        send_whatsapp: Boolean(payload.send_whatsapp),
-        status: payload.status === 'published' ? 'published' : 'draft',
-        created_by: AppState.user?.id,
-        updated_at: new Date().toISOString(),
-        ...attachmentData
-    };
-    const query = payload.id
-        ? supabaseClient.from('announcements').update(row).eq('id', payload.id)
-        : supabaseClient.from('announcements').insert([row]);
-    const { error } = await query;
-    if (error) { showToast(`Gagal menyimpan pengumuman: ${error.message}`, 'error'); return false; }
-
-    showToast(row.status === 'published' ? 'Pengumuman dipublikasikan.' : 'Pengumuman disimpan sebagai draf.', 'success');
-    if (row.send_whatsapp && row.status === 'published') {
-        const waText = `*${row.title}*\nKategori: ${row.category} | Tanggal: ${formatDateID(row.announcement_date)}\nPengirim: ${row.sender_name}\n\n${row.content}`;
-        window.open(`https://wa.me/?text=${encodeURIComponent(waText)}`, '_blank', 'noopener,noreferrer');
-    }
-    return true;
+    const users = AppState.cache.profiles;
+    container.innerHTML = `
+        <div class="page-heading"><div><h2>Setting Akun</h2><p>Kelola role &amp; status pengguna</p></div></div>
+        <div class="dashboard-panel">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Nama</th><th>Role</th><th>Status</th></tr></thead>
+                    <tbody>
+                        ${users.map(u => `
+                            <tr>
+                                <td><strong>${escapeHtml(u.full_name || u.email || '-')}</strong></td>
+                                <td><span class="badge badge-blue">${escapeHtml(formatRoleLabel(u.role))}</span></td>
+                                <td><span class="badge ${u.is_active === false ? 'badge-red' : 'badge-green'}">${u.is_active === false ? 'Nonaktif' : 'Aktif'}</span></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
 }
 
-// 9. MODUL COMPANY DOCUMENTS (NIB / NPWP / AKTA / AHU)
-async function fetchCompanyDocuments() {
-    if (!supabaseClient) return [];
-    const { data, error } = await supabaseClient
-        .from('company_documents')
-        .select('*')
-        .order('created_at', { ascending: false });
-    if (error) { console.error('Error fetchCompanyDocuments:', error); return []; }
-    return data || [];
+// ------------------ ACTIONS ------------------
+async function deleteAnnouncement(id) {
+    if (!AppState.isSuperAdmin || !confirm('Hapus pengumuman ini?')) return;
+    const { error } = await supabaseClient.from('announcements').delete().eq('id', id);
+    if (error) return showToast(error.message, 'error');
+    showToast('Pengumuman dihapus.', 'success');
+    navigateTo('activity');
 }
 
-async function uploadCompanyDocument(docType, docTitle, docNumber, file) {
-    if (!AppState.isSuperAdmin && AppState.role !== 'direktur') {
-        showToast('Hanya Super Admin atau Direktur yang dapat mengunggah dokumen perusahaan.', 'error');
-        return false;
-    }
-    const uploaded = await uploadFileToBucket('company-docs', `legal/${docType}`, file);
-    if (!uploaded) return false;
-    const { error } = await supabaseClient.from('company_documents').insert([{
-        doc_type: docType,
-        doc_title: docTitle,
-        doc_number: docNumber || '',
-        file_path: uploaded.path,
-        file_name: uploaded.name,
-        uploaded_by: AppState.user?.id
-    }]);
-    if (error) { showToast(`Gagal menyimpan metadata dokumen: ${error.message}`, 'error'); return false; }
-    showToast(`Dokumen ${docTitle} berhasil diunggah.`, 'success');
-    return true;
+function shareAnnouncementWA(id) {
+    const a = AppState.cache.announcements.find(x => x.id === id);
+    if (!a) return;
+    const txt = `*${a.title}*\nKategori: ${a.category || 'Umum'}\n\n${a.content}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener,noreferrer');
 }
 
-// 10. MODUL KARYAWAN: AKTIVITAS, EVENT, PERJALANAN DINAS & LAPORAN LAPANGAN
-async function fetchEmployeeActivities(onlyMine = false) {
-    if (!supabaseClient) return [];
-    let query = supabaseClient
-        .from('employee_activities')
-        .select('*')
-        .order('activity_date', { ascending: false });
-    if (onlyMine || (!AppState.isManagement && !AppState.isFatSpv)) {
-        query = query.eq('user_id', AppState.user?.id);
-    }
-    const { data, error } = await query;
-    if (error) { console.error('Error fetchEmployeeActivities:', error); return []; }
-    return data || [];
+async function deleteInvoice(id) {
+    if (!AppState.isSuperAdmin || !confirm('Hapus invoice secara permanen?')) return;
+    const { error } = await supabaseClient.from('fat_invoices').delete().eq('id', id);
+    if (error) return showToast(error.message, 'error');
+    showToast('Invoice dihapus.', 'success');
+    navigateTo('finance');
 }
 
-async function saveEmployeeActivity(payload, attachmentFile = null) {
-    if (!supabaseClient || !AppState.user) return false;
-    let attachmentData = {};
-    if (attachmentFile) {
-        const uploaded = await uploadFileToBucket('employee-docs', `${AppState.user.id}/activities`, attachmentFile);
-        if (uploaded) attachmentData = { attachment_path: uploaded.path, attachment_name: uploaded.name };
-    }
-    const row = {
-        user_id: AppState.user.id,
-        user_name: AppState.profile?.full_name || 'Karyawan',
-        activity_type: payload.activity_type || 'aktivitas',
-        title: payload.title,
-        activity_date: payload.activity_date || new Date().toISOString().split('T')[0],
-        location: payload.location || '',
-        description: payload.description || '',
-        budget_requested: Number(payload.budget_requested) || 0,
-        budget_used: Number(payload.budget_used) || 0,
-        status: payload.status || 'submitted',
-        updated_at: new Date().toISOString(),
-        ...attachmentData
-    };
-    const query = payload.id
-        ? supabaseClient.from('employee_activities').update(row).eq('id', payload.id)
-        : supabaseClient.from('employee_activities').insert([row]);
-    const { error } = await query;
-    if (error) { showToast(`Gagal menyimpan laporan: ${error.message}`, 'error'); return false; }
-    showToast('Laporan aktivitas berhasil disimpan.', 'success');
-    return true;
-}
-
-// 11. MODUL PROFIL SAYA & TTD DIREKTUR
-async function updateOwnProfileBiodata(payload) {
-    if (!supabaseClient || !AppState.user) return false;
-    const { error } = await supabaseClient
-        .from('profiles')
-        .update({
-            gender: payload.gender || null,
-            birth_place: payload.birth_place || null,
-            birth_date: payload.birth_date || null,
-            address: payload.address || null,
-            religion: payload.religion || null,
-            education_history: payload.education_history || null,
-            education_json: Array.isArray(payload.education_json) ? payload.education_json : [],
-            work_experience_json: Array.isArray(payload.work_experience_json) ? payload.work_experience_json : [],
-            document_labels_json: payload.document_labels_json || {}
-        })
-        .eq('id', AppState.user.id);
-    if (error) { showToast(`Gagal memperbarui profil: ${error.message}`, 'error'); return false; }
-    showToast('Biodata profil berhasil diperbarui.', 'success');
-    return true;
-}
-
-async function uploadDirectorSignature(file) {
-    if (!supabaseClient || !AppState.user) return false;
-    const uploaded = await uploadFileToBucket('employee-docs', `${AppState.user.id}/signature`, file);
-    if (!uploaded) return false;
-    const { error } = await supabaseClient
-        .from('profiles')
-        .update({ signature_path: uploaded.path })
-        .eq('id', AppState.user.id);
-    if (error) { showToast(`Gagal menyimpan tanda tangan: ${error.message}`, 'error'); return false; }
-    if (AppState.profile) AppState.profile.signature_path = uploaded.path;
-    showToast('Tanda tangan berhasil disimpan untuk invoice otomatis.', 'success');
-    return true;
-}
-
-// 12. MODUL FAT INVOICE: HAPUS KHUSUS SUPER ADMIN & TTD DIREKTUR OTOMATIS
-async function deleteFatInvoice(invoiceId) {
-    if (!AppState.isSuperAdmin) {
-        showToast('Akses ditolak: Hanya Super Admin yang dapat menghapus invoice.', 'error');
-        return false;
-    }
-    if (!confirm('Yakin ingin menghapus invoice ini secara permanen?')) return false;
-    const { error } = await supabaseClient.from('fat_invoices').delete().eq('id', invoiceId);
-    if (error) { showToast(`Gagal menghapus invoice: ${error.message}`, 'error'); return false; }
-    showToast('Invoice berhasil dihapus.', 'success');
-    return true;
-}
-
-async function getDirectorSignatureUrl() {
-    if (!supabaseClient) return null;
-    const { data: director } = await supabaseClient
-        .from('profiles')
-        .select('signature_path')
-        .eq('role', 'direktur')
-        .not('signature_path', 'is', null)
-        .limit(1)
-        .maybeSingle();
-    if (!director?.signature_path) return null;
-    const { data: signed } = await supabaseClient.storage
-        .from('employee-docs')
-        .createSignedUrl(director.signature_path, 3600);
-    return signed?.signedUrl || null;
-}
-
-// 13. UI INTERACTIVITY (THEME, PASSWORD TOGGLE, SIDEBAR)
+// ------------------ INIT ------------------
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('tkn_theme', theme);
@@ -528,31 +846,29 @@ function bindPasswordToggle(btnId, inputId) {
     });
 }
 
-// 14. INISIALISASI EVENT LISTENER SAAT DOM SIAP
 document.addEventListener('DOMContentLoaded', async () => {
     applyTheme(AppState.theme);
 
-    // Form Auth Handlers (Mencegah POST bawaan / Error 405 di GitHub Pages)
     document.getElementById('loginForm')?.addEventListener('submit', handleLoginSubmit);
     document.getElementById('forgotPasswordForm')?.addEventListener('submit', handleForgotPasswordSubmit);
     document.getElementById('recoveryForm')?.addEventListener('submit', handleRecoverySubmit);
     document.getElementById('logoutButton')?.addEventListener('click', handleLogout);
 
-    // Navigasi antar view login
     document.getElementById('forgotPasswordLink')?.addEventListener('click', () => switchAuthView('forgotPasswordView'));
     document.getElementById('backToLoginFromForgot')?.addEventListener('click', () => switchAuthView('loginView'));
     document.getElementById('cancelRecoveryButton')?.addEventListener('click', () => switchAuthView('loginView'));
 
-    // Toggle Password
     bindPasswordToggle('togglePassword', 'password');
     bindPasswordToggle('toggleNewPassword', 'newPassword');
     bindPasswordToggle('toggleConfirmPassword', 'confirmPassword');
 
-    // Theme Toggle
     document.getElementById('loginThemeToggle')?.addEventListener('click', () => applyTheme(AppState.theme === 'dark' ? 'light' : 'dark'));
     document.getElementById('appThemeToggle')?.addEventListener('click', () => applyTheme(AppState.theme === 'dark' ? 'light' : 'dark'));
 
-    // Sidebar Toggle
+    document.querySelectorAll('.sidebar-menu .menu-item[data-page]').forEach(btn => {
+        btn.addEventListener('click', () => navigateTo(btn.dataset.page));
+    });
+
     document.getElementById('toggleSidebar')?.addEventListener('click', () => {
         const sidebar = document.getElementById('sidebar');
         const mainArea = document.getElementById('mainArea');
@@ -568,38 +884,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('sidebar')?.classList.remove('mobile-open');
         document.getElementById('sidebarBackdrop')?.classList.add('hidden');
     });
+    document.getElementById('appModalClose')?.addEventListener('click', closeModal);
 
-    // Cek sesi aktif saat pertama kali dibuka
     if (supabaseClient) {
         const profile = await loadCurrentUser();
-        if (profile) {
-            showAppPage(profile);
-            console.log(`[BMS TKN] Login sebagai ${profile.full_name} (${profile.role})`);
-        } else {
-            showLoginPage();
-        }
+        if (profile) showAppPage(profile);
+        else showLoginPage();
     } else {
         showLoginPage();
     }
 });
 
-// Ekspor fungsi ke window
 window.BMS = {
     AppState,
-    escapeHtml,
-    formatRupiah,
-    formatDateID,
-    showToast,
-    loadCurrentUser,
-    handleLogout,
-    fetchAnnouncements,
-    saveAnnouncement,
-    fetchCompanyDocuments,
-    uploadCompanyDocument,
-    fetchEmployeeActivities,
-    saveEmployeeActivity,
-    updateOwnProfileBiodata,
-    uploadDirectorSignature,
-    deleteFatInvoice,
-    getDirectorSignatureUrl
+    navigateTo,
+    deleteAnnouncement,
+    shareAnnouncementWA,
+    deleteInvoice
 };
