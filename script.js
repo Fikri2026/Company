@@ -1,6 +1,6 @@
 /* =====================================================
    PT Trimadara Karya Nusantara
-   Corporate Management System v2.0
+   Business Management System v2.0
 ===================================================== */
 
 (function () {
@@ -169,6 +169,32 @@
         employee_linked: "Tertaut ke manpower"
     };
 
+      const ANNOUNCEMENT_PURPOSE_CATEGORIES = [
+        "Kebijakan & Policy",
+        "Operasional & Teknis",
+        "HRGA",
+        "Jadwal & Acara",
+        "Produk & Bisnis",
+        "Budaya & Komunitas",
+        "Krisis dan Darurat"
+    ];
+
+    const ANNOUNCEMENT_FORMAT_CATEGORIES = [
+        "Resmi / Memo Internal",
+        "Semi-Resmi / Pemberitahuan Umum",
+        "Informal / Komunitas"
+    ];
+
+    const ANNOUNCEMENT_FALLBACK_DIVISIONS = [
+        "Dewan Komisaris",
+        "Dewan Direksi",
+        "HRGA",
+        "Legal",
+        "FAT",
+        "Marketing",
+        "Produksi"
+    ];
+
     const DEFAULT_COA = [
         { code: "1-101", name: "Kas Kecil (Petty Cash)", account_group: "aset", normal_balance: "debit" },
         { code: "1-102", name: "Bank PT", account_group: "aset", normal_balance: "debit" },
@@ -225,6 +251,10 @@
             "nav.project": "Management Project",
             "nav.finance": "Finance, Accounting, and Tax (FAT)",
             "nav.reports": "Rekap Laporan",
+            "nav.announcements": "Kelola Pengumuman",
+            "nav.activity": "Aktivitas Perusahaan",
+            "dash.announcements": "Pengumuman Perusahaan",
+            "dash.subtitle": "Ringkasan eksekutif, metrik operasional, dan pengumuman perusahaan terbaru.",
             "nav.profile": "Profil Saya",
             "nav.settings": "Setting Akun",
             "nav.logout": "Logout",
@@ -235,7 +265,7 @@
             "idle.loggedOut": "Sesi Anda telah berakhir otomatis karena tidak ada aktivitas selama {m} menit.",
             "dash.subtitle": "Ringkasan eksekutif, metrik operasional, dan aktivitas perusahaan terbaru.",
             "dash.welcomeTitle": "Selamat Datang, {name}!",
-            "dash.welcomeBody": "Anda masuk sebagai <strong>{role}</strong> di Corporate Management System PT Trimadara Karya Nusantara.",
+            "dash.welcomeBody": "Anda masuk sebagai <strong>{role}</strong> di Business Management System PT Trimadara Karya Nusantara.",
             "dash.totalManpower": "Total Man Power",
             "dash.totalManpowerNote": "Total seluruh personel tercatat ({active} aktif)",
             "dash.totalProject": "Total Project",
@@ -288,6 +318,10 @@
             "nav.project": "Project Management",
             "nav.finance": "Finance, Accounting, and Tax (FAT)",
             "nav.reports": "Executive Reports",
+            "nav.announcements": "Manage Announcements",
+            "nav.activity": "Company Activity",
+            "dash.announcements": "Company Announcements",
+            "dash.subtitle": "Executive overview, operational KPIs, and latest company announcements.",
             "nav.profile": "My Profile",
             "nav.settings": "Account Settings",
             "nav.logout": "Logout",
@@ -298,7 +332,7 @@
             "idle.loggedOut": "Your session ended automatically due to {m} minutes of inactivity.",
             "dash.subtitle": "Executive overview, operational KPIs, and latest corporate activity.",
             "dash.welcomeTitle": "Welcome, {name}!",
-            "dash.welcomeBody": "You are signed in as <strong>{role}</strong> on PT Trimadara Karya Nusantara Corporate Management System.",
+            "dash.welcomeBody": "You are signed in as <strong>{role}</strong> on PT Trimadara Karya Nusantara Business Management System.",
             "dash.totalManpower": "Total Man Power",
             "dash.totalManpowerNote": "All registered personnel ({active} active)",
             "dash.totalProject": "Total Projects",
@@ -322,6 +356,8 @@
 
     const PAGE_NAMES = {
         dashboard: () => t("nav.dashboard"),
+        announcements: () => t("nav.announcements"),
+        activity: () => t("nav.activity"),
         company: () => t("nav.company"),
         manpower: () => t("nav.manpower"),
         project: () => t("nav.project"),
@@ -952,6 +988,8 @@
 
         document.getElementById("settingsMenu")?.classList.add("hidden");
         document.getElementById("reportsMenu")?.classList.add("hidden");
+        document.getElementById("announcementsMenu")?.classList.add("hidden");
+        document.getElementById("activityMenu")?.classList.add("hidden");
         document.querySelectorAll(".menu-item").forEach(b => b.classList.toggle("active", b.dataset.page === "dashboard"));
 
         setElementMessage("forgotMessage", "");
@@ -971,6 +1009,104 @@
        6. MODULE 1: DASHBOARD
     ================================== */
 
+         function getPurposeBadgeClass(purpose) {
+        if (purpose === "Krisis dan Darurat") return "badge-red";
+        if (purpose === "Kebijakan & Policy") return "badge-purple";
+        if (purpose === "Operasional & Teknis") return "badge-blue";
+        if (purpose === "HRGA") return "badge-amber";
+        if (purpose === "Jadwal & Acara") return "badge-green";
+        return "badge-gray";
+    }
+
+    function getFormatBadgeClass(format) {
+        if (format === "Resmi / Memo Internal") return "badge-red";
+        if (format === "Semi-Resmi / Pemberitahuan Umum") return "badge-blue";
+        return "badge-green";
+    }
+
+    function getAnnouncementTargetLabel(ann) {
+        if (ann.target_type === "all") return bi("Semua Pengguna Sistem", "All System Users");
+        if (ann.target_type === "divisions") {
+            const list = Array.isArray(ann.target_divisions) ? ann.target_divisions : [];
+            return list.length ? `${bi("Divisi", "Divisions")}: ${list.join(", ")}` : bi("Divisi tertentu", "Selected divisions");
+        }
+        const total = Math.max(
+            Array.isArray(ann.target_user_ids) ? ann.target_user_ids.length : 0,
+            Array.isArray(ann.target_employee_ids) ? ann.target_employee_ids.length : 0
+        );
+        return bi(`Personal (${total} orang)`, `Individuals (${total})`);
+    }
+
+    function isAnnouncementVisibleToUser(ann, userId, empRow) {
+        if (!ann || ann.status !== "published") return false;
+        if (ann.target_type === "all") return true;
+        if (ann.target_type === "individuals") {
+            const uIds = Array.isArray(ann.target_user_ids) ? ann.target_user_ids : [];
+            const eIds = Array.isArray(ann.target_employee_ids) ? ann.target_employee_ids : [];
+            if (userId && uIds.includes(userId)) return true;
+            if (empRow?.id && eIds.includes(empRow.id)) return true;
+            return false;
+        }
+        if (ann.target_type === "divisions") {
+            const userDept = String(empRow?.department || "").trim().toLowerCase();
+            if (!userDept) return false;
+            const divs = Array.isArray(ann.target_divisions) ? ann.target_divisions : [];
+            return divs.some(d => String(d || "").trim().toLowerCase() === userDept);
+        }
+        return false;
+    }
+
+    function isImageAttachment(path, mimeType) {
+        return String(mimeType || "").startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(String(path || ""));
+    }
+
+    async function fetchMyEmployeeRow(profile) {
+        if (!supabaseClient) return null;
+        if (profile?.employee_id) {
+            const { data } = await supabaseClient.from("employees").select("id, email, department, phone").eq("id", profile.employee_id).maybeSingle();
+            if (data) return data;
+        }
+        if (profile?.email) {
+            const { data } = await supabaseClient.from("employees").select("id, email, department, phone").ilike("email", profile.email).maybeSingle();
+            if (data) return data;
+        }
+        return null;
+    }
+
+    function showAnnouncementDetailModal(ann, signedUrl) {
+        const isImg = isImageAttachment(ann.attachment_path, ann.attachment_type);
+        const attHTML = signedUrl
+            ? (isImg
+                ? `<div style="margin-top:14px;">
+                        <img src="${escapeHTML(signedUrl)}" alt="${escapeHTML(ann.attachment_name || "Lampiran")}" style="max-height:360px;width:auto;border-radius:10px;border:1px solid var(--border);display:block;margin-bottom:8px;">
+                        <a href="${escapeHTML(signedUrl)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">${bi("Buka Gambar Ukuran Penuh", "Open Full Image")}</a>
+                   </div>`
+                : `<div class="announcement-attachment" style="margin-top:14px;">
+                        <span style="font-weight:700;">PDF</span>
+                        <span style="flex:1;word-break:break-word;">${escapeHTML(ann.attachment_name || "Dokumen Lampiran.pdf")}</span>
+                        <a href="${escapeHTML(signedUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-xs">${bi("Buka / Unduh PDF", "Open / Download PDF")}</a>
+                   </div>`)
+            : "";
+
+        openModal(
+            ann.title || bi("Detail Pengumuman", "Announcement Detail"),
+            `<div class="announcement-badges" style="margin-bottom:10px;">
+                <span class="badge ${getPurposeBadgeClass(ann.category_purpose)}">${escapeHTML(ann.category_purpose)}</span>
+                <span class="badge ${getFormatBadgeClass(ann.category_format)}">${escapeHTML(ann.category_format)}</span>
+                <span class="badge badge-gray">${formatDate(ann.announcement_date)}</span>
+             </div>
+             <div class="kv-grid" style="margin-bottom:14px;">
+                <div class="kv-item"><span>${bi("Disiarkan Atas Nama", "Broadcast On Behalf Of")}</span><strong>${escapeHTML(ann.broadcast_as || "—")}</strong></div>
+                <div class="kv-item"><span>${bi("Sasaran Pengumuman", "Target Audience")}</span><strong>${escapeHTML(getAnnouncementTargetLabel(ann))}</strong></div>
+             </div>
+             <div class="announcement-body" style="padding:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">${nl2brEscaped(ann.content || "")}</div>
+             ${attHTML}`,
+            `<button type="button" class="btn btn-secondary btn-sm" id="closeAnnDetailBtn">${t("common.close")}</button>`,
+            "lg"
+        );
+        document.getElementById("closeAnnDetailBtn")?.addEventListener("click", closeModal);
+    }
+
     async function renderDashboard(container, profile, token) {
         renderLoading(container, t("nav.dashboard"));
         const isMgmt = isManagementRole(profile.role) || isFatSpv(profile);
@@ -978,7 +1114,8 @@
 
         const queries = [
             supabaseClient.from("projects").select("id, status, contract_value"),
-            supabaseClient.from("activity_logs").select("module, description, actor_name, created_at").order("created_at", { ascending: false }).limit(10)
+            supabaseClient.from("announcements").select("*").eq("status", "published").order("announcement_date", { ascending: false }).order("created_at", { ascending: false }).limit(20),
+            fetchMyEmployeeRow(profile)
         ];
         if (isMgmt) {
             queries.push(supabaseClient.from("employees").select("id, employment_status"));
@@ -990,10 +1127,25 @@
         if (token !== state.activePageToken) return;
 
         const projData = (res[0].status === "fulfilled" && !res[0].value.error) ? (res[0].value.data || []) : [];
-        const actData = (res[1].status === "fulfilled" && !res[1].value.error) ? (res[1].value.data || []) : [];
-        const empData = isMgmt && res[2]?.status === "fulfilled" && !res[2].value.error ? (res[2].value.data || []) : [];
-        const finData = isMgmt && res[3]?.status === "fulfilled" && !res[3].value.error ? (res[3].value.data || []) : [];
-        const kpiTarget = isMgmt && res[4]?.status === "fulfilled" && !res[4].value.error ? Number(res[4].value.data?.annual_revenue_target || 0) : 0;
+        const rawAnn = (res[1].status === "fulfilled" && !res[1].value.error) ? (res[1].value.data || []) : [];
+        const myEmpRow = res[2].status === "fulfilled" ? res[2].value : null;
+
+        // Filter sasaran di client (melengkapi RLS backend)
+        const visibleAnns = rawAnn.filter(a => isAnnouncementVisibleToUser(a, state.currentUser?.id, myEmpRow));
+
+        const empData = isMgmt && res[3]?.status === "fulfilled" && !res[3].value.error ? (res[3].value.data || []) : [];
+        const finData = isMgmt && res[4]?.status === "fulfilled" && !res[4].value.error ? (res[4].value.data || []) : [];
+        const kpiTarget = isMgmt && res[5]?.status === "fulfilled" && !res[5].value.error ? Number(res[5].value.data?.annual_revenue_target || 0) : 0;
+
+        // Siapkan signed URL untuk lampiran pengumuman yang tampil
+        const signedMap = new Map();
+        await Promise.all(visibleAnns.map(async a => {
+            if (a.attachment_path) {
+                const url = await getSignedUrl("announcement-docs", a.attachment_path, 3600);
+                if (url) signedMap.set(a.id, url);
+            }
+        }));
+        if (token !== state.activePageToken) return;
 
         const totalProject = projData.length;
         const doneProject = projData.filter(p => p.status === "selesai").length;
@@ -1015,16 +1167,45 @@
         const name = escapeHTML(getDisplayName(profile));
         const roleLabel = escapeHTML(ROLE_NAMES[profile.role] || "Pengguna");
 
-        const activityHTML = actData.length
-            ? `<ul class="activity-list">${actData.map(a => `
-                <li class="activity-item">
-                    <div>
-                        <strong>${escapeHTML(a.description)}</strong>
-                        <div class="activity-meta">${bi("Oleh", "By")}: ${escapeHTML(a.actor_name || "Sistem")} · ${bi("Modul", "Module")}: ${escapeHTML(a.module)}</div>
-                    </div>
-                    <span class="cell-sub">${formatDateTime(a.created_at)}</span>
-                </li>`).join("")}</ul>`
-            : `<div class="empty-state">${bi("Belum ada aktivitas tercatat.", "No activity recorded yet.")}</div>`;
+        const announcementsHTML = visibleAnns.length
+            ? `<div class="announcement-grid">
+                ${visibleAnns.map(a => {
+                    const url = signedMap.get(a.id) || "";
+                    const isImg = isImageAttachment(a.attachment_path, a.attachment_type);
+                    const isCrisis = a.category_purpose === "Krisis dan Darurat";
+                    const isMemo = a.category_format === "Resmi / Memo Internal";
+                    const snippet = String(a.content || "").length > 220
+                        ? String(a.content || "").slice(0, 220) + "..."
+                        : String(a.content || "");
+                    return `
+                        <article class="announcement-card ${isCrisis ? "is-crisis" : (isMemo ? "is-memo" : "")}">
+                            <div class="announcement-meta-row">
+                                <div class="announcement-badges">
+                                    <span class="badge ${getPurposeBadgeClass(a.category_purpose)}">${escapeHTML(a.category_purpose)}</span>
+                                    <span class="badge ${getFormatBadgeClass(a.category_format)}">${escapeHTML(a.category_format)}</span>
+                                </div>
+                                <span>${formatDate(a.announcement_date)}</span>
+                            </div>
+                            <h4 class="announcement-title">${escapeHTML(a.title)}</h4>
+                            <div class="announcement-body">${nl2brEscaped(snippet)}</div>
+                            ${url ? `
+                                <div class="announcement-attachment">
+                                    ${isImg
+                                        ? `<img src="${escapeHTML(url)}" class="announcement-attachment-thumb" data-dash-lb="${escapeHTML(url)}" data-cap="${escapeHTML(a.title)}" alt="">`
+                                        : `<span class="badge badge-red">PDF</span>`}
+                                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(a.attachment_name || "Lampiran")}</span>
+                                    <a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">${bi("Lihat", "View")}</a>
+                                </div>` : ""}
+                            <div class="announcement-footer">
+                                <div class="announcement-meta-footer">
+                                    ${bi("Atas nama", "On behalf of")}: <strong>${escapeHTML(a.broadcast_as || "Manajemen")}</strong>
+                                </div>
+                                <button type="button" class="btn btn-navy btn-xs" data-read-ann="${escapeHTML(a.id)}">${bi("Baca Lengkap", "Read More")}</button>
+                            </div>
+                        </article>`;
+                }).join("")}
+            </div>`
+            : `<div class="empty-state">${bi("Belum ada pengumuman yang ditujukan untuk Anda.", "No announcements targeted to you yet.")}</div>`;
 
         container.innerHTML = `
             <div class="page-heading">
@@ -1074,25 +1255,862 @@
                 </div>
             </div>` : ""}
 
-            <div class="charts-grid-2">
-                <div class="dashboard-panel" style="margin-bottom:0;">
-                    <h3>${t("dash.recentAct")}</h3>
-                    ${activityHTML}
+            <div class="dashboard-panel">
+                <div class="section-header-row">
+                    <h3>${t("dash.announcements")}</h3>
+                    <span class="badge badge-blue">${visibleAnns.length} ${bi("Pengumuman", "Announcements")}</span>
                 </div>
-                <div class="dashboard-panel" style="margin-bottom:0;">
-                    <h3>${t("dash.sysInfo")}</h3>
-                    <p class="system-info-text">
-                        ${bi("Nama Perusahaan", "Company Name")}: <strong>PT Trimadara Karya Nusantara</strong><br>
-                        ${bi("Pengguna", "User")}: <strong>${name}</strong><br>
-                        ${bi("Hak Akses", "Access Role")}: <strong>${roleLabel}${isFatSpv(profile) && profile.role !== "super_admin" ? " · Spv FAT" : ""}</strong><br>
-                        ${bi("Batas Idle Auto-Logout", "Idle Auto-Logout")}: <strong>${state.idleMinutes} ${bi("menit", "minutes")}</strong><br>
-                        ${bi("Status Sistem", "System Status")}: <span class="badge badge-green">${bi("Aktif & Terhubung", "Active & Connected")}</span>
-                    </p>
+                ${announcementsHTML}
+            </div>
+
+            <div class="dashboard-panel" style="margin-bottom:0;">
+                <h3>${t("dash.sysInfo")}</h3>
+                <p class="system-info-text">
+                    ${bi("Nama Perusahaan", "Company Name")}: <strong>PT Trimadara Karya Nusantara</strong><br>
+                    ${bi("Pengguna", "User")}: <strong>${name}</strong><br>
+                    ${bi("Hak Akses", "Access Role")}: <strong>${roleLabel}${isFatSpv(profile) && profile.role !== "super_admin" ? " · Spv FAT" : ""}</strong><br>
+                    ${bi("Batas Idle Auto-Logout", "Idle Auto-Logout")}: <strong>${state.idleMinutes} ${bi("menit", "minutes")}</strong><br>
+                    ${bi("Status Sistem", "System Status")}: <span class="badge badge-green">${bi("Aktif & Terhubung", "Active & Connected")}</span>
+                </p>
+            </div>
+        `;
+
+        container.querySelectorAll("[data-dash-lb]").forEach(img => {
+            img.addEventListener("click", () => openLightbox(img.dataset.dashLb, img.dataset.cap));
+        });
+        container.querySelectorAll("[data-read-ann]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const ann = visibleAnns.find(x => x.id === btn.dataset.readAnn);
+                if (ann) showAnnouncementDetailModal(ann, signedMap.get(ann.id) || "");
+            });
+        });
+    }
+
+    /* ==================================
+       6B. MODULE: AKTIVITAS PERUSAHAAN (SUPER ADMIN ONLY)
+    ================================== */
+
+    async function renderActivityPage(container, profile, token) {
+        if (!isSuperAdmin(profile.role)) {
+            container.innerHTML = `
+                <div class="page-heading"><div><h2>${t("nav.activity")}</h2></div></div>
+                <div class="dashboard-panel"><div class="inline-notice error">${bi("Halaman ini hanya dapat diakses oleh akun Super Admin.", "This page is restricted to Super Admin accounts.")}</div></div>
+            `;
+            return;
+        }
+        renderLoading(container, t("nav.activity"));
+
+        const limitVal = Number(state.cache.activityLimit || 100);
+        const { data: logs, error } = await supabaseClient
+            .from("activity_logs")
+            .select("module, description, actor_name, created_at")
+            .order("created_at", { ascending: false })
+            .limit(limitVal);
+
+        if (token !== state.activePageToken) return;
+        if (error) {
+            renderLoadError(container, t("nav.activity"), error.message);
+            return;
+        }
+
+        const list = logs || [];
+        const modules = [...new Set(list.map(l => l.module).filter(Boolean))].sort();
+
+        container.innerHTML = `
+            <div class="page-heading">
+                <div>
+                    <h2>${t("nav.activity")}</h2>
+                    <p>${bi("Riwayat audit seluruh aktivitas sistem perusahaan (khusus Super Admin).", "Audit log of all corporate system activity (Super Admin only).")}</p>
+                </div>
+                <div class="form-actions" style="margin-top:0;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="actRefreshBtn">${bi("Segarkan", "Refresh")}</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="actExportCsvBtn">Export CSV</button>
+                </div>
+            </div>
+
+            <div class="dashboard-panel">
+                <div class="toolbar">
+                    <input type="search" id="actSearch" placeholder="${bi("Cari deskripsi, pelaku, modul...", "Search description, actor, module...")}">
+                    <select id="actModuleFilter">
+                        <option value="">${bi("Semua Modul", "All Modules")}</option>
+                        ${modules.map(m => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join("")}
+                    </select>
+                    <select id="actLimitSelect">
+                        ${[50, 100, 250, 500].map(n => `<option value="${n}" ${n === limitVal ? "selected" : ""}>${n} ${bi("terakhir", "latest")}</option>`).join("")}
+                    </select>
+                </div>
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>${bi("Waktu", "Timestamp")}</th>
+                                <th>${bi("Modul", "Module")}</th>
+                                <th>${bi("Pelaku", "Actor")}</th>
+                                <th>${bi("Aktivitas", "Activity")}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="actTableBody"></tbody>
+                    </table>
                 </div>
             </div>
         `;
+
+        const tbody = document.getElementById("actTableBody");
+        function getFiltered() {
+            const q = (document.getElementById("actSearch")?.value || "").toLowerCase().trim();
+            const fm = document.getElementById("actModuleFilter")?.value || "";
+            return list.filter(a => {
+                if (fm && a.module !== fm) return false;
+                if (!q) return true;
+                return [a.module, a.actor_name, a.description].some(v => String(v || "").toLowerCase().includes(q));
+            });
+        }
+
+        function drawRows() {
+            const rows = getFiltered();
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="4" class="empty-state">${bi("Belum ada aktivitas yang cocok.", "No matching activity logs.")}</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map(a => `
+                <tr>
+                    <td style="white-space:nowrap;">${formatDateTime(a.created_at)}</td>
+                    <td><span class="badge badge-blue">${escapeHTML(a.module || "—")}</span></td>
+                    <td><strong>${escapeHTML(a.actor_name || "Sistem")}</strong></td>
+                    <td>${escapeHTML(a.description || "—")}</td>
+                </tr>
+            `).join("");
+        }
+
+        drawRows();
+        document.getElementById("actSearch")?.addEventListener("input", drawRows);
+        document.getElementById("actModuleFilter")?.addEventListener("change", drawRows);
+        document.getElementById("actLimitSelect")?.addEventListener("change", function () {
+            state.cache.activityLimit = Number(this.value || 100);
+            renderActivityPage(container, profile, token);
+        });
+        document.getElementById("actRefreshBtn")?.addEventListener("click", () => renderActivityPage(container, profile, token));
+        document.getElementById("actExportCsvBtn")?.addEventListener("click", () => {
+            const rows = getFiltered();
+            downloadCSV(
+                `aktivitas-perusahaan-tkn-${todayISO()}.csv`,
+                ["Waktu", "Modul", "Pelaku", "Aktivitas"],
+                rows.map(a => [a.created_at, a.module || "", a.actor_name || "Sistem", a.description || ""])
+            );
+            showToast(bi("Log aktivitas berhasil diunduh (CSV).", "Activity log exported (CSV)."), "success");
+        });
     }
 
+    /* ==================================
+       6C. MODULE: KELOLA PENGUMUMAN (SUPER ADMIN ONLY)
+    ================================== */
+
+    function normalizeWaPhone(raw) {
+        let digits = String(raw || "").replace(/\D/g, "");
+        if (!digits) return "";
+        if (digits.startsWith("0")) digits = "62" + digits.slice(1);
+        else if (digits.startsWith("8")) digits = "62" + digits;
+        else if (digits.startsWith("620")) digits = "62" + digits.slice(3);
+        return digits.length >= 10 && digits.length <= 15 ? digits : "";
+    }
+
+    function buildAnnouncementWaMessage(ann) {
+        const headerMap = {
+            "Resmi / Memo Internal": "MEMO INTERNAL RESMI",
+            "Semi-Resmi / Pemberitahuan Umum": "PEMBERITAHUAN UMUM",
+            "Informal / Komunitas": "INFO KOMUNITAS"
+        };
+        const head = headerMap[ann.category_format] || "PENGUMUMAN";
+        const attLine = ann.attachment_name ? `\n\nLampiran: ${ann.attachment_name} (silakan buka melalui Business Management System)` : "";
+        return `*${head} — PT TRIMADARA KARYA NUSANTARA*\n` +
+            `Kategori: ${ann.category_purpose}\n` +
+            `Tanggal: ${formatDate(ann.announcement_date)}\n\n` +
+            `*${ann.title}*\n\n` +
+            `${ann.content}${attLine}\n\n` +
+            `Disiarkan atas nama:\n${ann.broadcast_as}`;
+    }
+
+    function getTargetedEmployees(ann, manpowerList) {
+        const active = (manpowerList || []).filter(e => e.employment_status !== "resign");
+        if (ann.target_type === "all") return active;
+        if (ann.target_type === "divisions") {
+            const divs = (ann.target_divisions || []).map(d => String(d || "").trim().toLowerCase());
+            return active.filter(e => divs.includes(String(e.department || "").trim().toLowerCase()));
+        }
+        const uIds = ann.target_user_ids || [];
+        const eIds = ann.target_employee_ids || [];
+        return active.filter(e => (e.user_id && uIds.includes(e.user_id)) || eIds.includes(e.employee_id));
+    }
+
+    function openWaDispatchModal(ann, manpowerList) {
+        const targets = getTargetedEmployees(ann, manpowerList);
+        const message = buildAnnouncementWaMessage(ann);
+        const withPhone = targets.map(e => Object.assign({}, e, { waPhone: normalizeWaPhone(e.phone) }));
+        const validCount = withPhone.filter(e => e.waPhone).length;
+        const missingCount = withPhone.length - validCount;
+
+        openModal(
+            bi("Distribusi Pengumuman ke WhatsApp", "WhatsApp Announcement Dispatch"),
+            `<div class="inline-notice info" style="margin-bottom:12px;">
+                ${bi(
+                    `Ditemukan <strong>${validCount}</strong> nomor WhatsApp valid dari <strong>${withPhone.length}</strong> sasaran${missingCount ? ` (${missingCount} belum memiliki nomor valid di database manpower)` : ""}.`,
+                    `Found <strong>${validCount}</strong> valid WhatsApp numbers out of <strong>${withPhone.length}</strong> recipients.`
+                )}
+             </div>
+             <div class="form-group" style="margin-bottom:10px;">
+                <label>${bi("Isi Pesan WhatsApp (dapat disesuaikan sebelum kirim)", "WhatsApp Message Text")}</label>
+                <textarea id="waMessageText" class="wa-message-preview">${escapeHTML(message)}</textarea>
+             </div>
+             <div class="form-actions" style="margin-top:0;margin-bottom:12px;">
+                <button type="button" class="btn btn-secondary btn-xs" id="copyWaMsgBtn">${bi("Salin Teks Pesan", "Copy Message")}</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="copyWaNumsBtn">${bi("Salin Semua Nomor", "Copy All Numbers")}</button>
+             </div>
+             <div class="wa-recipient-list" id="waRecipientList">
+                ${withPhone.length ? withPhone.map(e => `
+                    <div class="wa-recipient-row">
+                        <div>
+                            <strong style="color:var(--text-strong);">${escapeHTML(e.full_name)}</strong>
+                            <span class="cell-sub">${escapeHTML(e.department || "—")} · ${e.waPhone ? `+${escapeHTML(e.waPhone)}` : bi("Nomor WA belum ada", "No WA number")}</span>
+                        </div>
+                        ${e.waPhone
+                            ? `<button type="button" class="btn btn-whatsapp btn-xs" data-wa-send="${escapeHTML(e.waPhone)}">${bi("Kirim WA", "Send WA")}</button>`
+                            : `<span class="badge badge-gray">${bi("Lewati", "Skip")}</span>`}
+                    </div>`).join("") : `<div class="empty-state">${bi("Tidak ada penerima sesuai sasaran.", "No matching recipients.")}</div>`}
+             </div>`,
+            `<button type="button" class="btn btn-secondary btn-sm" id="closeWaModalBtn">${t("common.close")}</button>`,
+            "lg"
+        );
+
+        document.getElementById("closeWaModalBtn")?.addEventListener("click", closeModal);
+        document.getElementById("copyWaMsgBtn")?.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(document.getElementById("waMessageText").value); showToast(bi("Pesan disalin.", "Message copied."), "success"); } catch {}
+        });
+        document.getElementById("copyWaNumsBtn")?.addEventListener("click", async () => {
+            const nums = withPhone.filter(e => e.waPhone).map(e => e.waPhone).join(", ");
+            if (!nums) { showToast(bi("Tidak ada nomor valid.", "No valid numbers."), "error"); return; }
+            try { await navigator.clipboard.writeText(nums); showToast(bi("Daftar nomor disalin.", "Numbers copied."), "success"); } catch {}
+        });
+        document.getElementById("waRecipientList")?.addEventListener("click", ev => {
+            const btn = ev.target.closest("[data-wa-send]");
+            if (!btn) return;
+            const txt = document.getElementById("waMessageText").value;
+            window.open(`https://wa.me/${btn.dataset.waSend}?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+        });
+    }
+
+    async function renderManageAnnouncements(container, profile, token) {
+        if (!isSuperAdmin(profile.role)) {
+            container.innerHTML = `
+                <div class="page-heading"><div><h2>${t("nav.announcements")}</h2></div></div>
+                <div class="dashboard-panel"><div class="inline-notice error">${bi("Fitur Kelola Pengumuman hanya tersedia untuk akun Super Admin.", "Manage Announcements is restricted to Super Admin.")}</div></div>
+            `;
+            return;
+        }
+        renderLoading(container, t("nav.announcements"));
+
+        const [annRes, empRes] = await Promise.allSettled([
+            supabaseClient.from("announcements").select("*").order("created_at", { ascending: false }),
+            fetchMergedManpower()
+        ]);
+        if (token !== state.activePageToken) return;
+        if (annRes.status !== "fulfilled" || annRes.value.error) {
+            renderLoadError(container, t("nav.announcements"), annRes.value?.error?.message || "Gagal memuat pengumuman.");
+            return;
+        }
+
+        const list = annRes.value.data || [];
+        const manpower = (empRes.status === "fulfilled" ? empRes.value : []).filter(e => e.employment_status !== "resign");
+        const detectedDivisions = [...new Set([
+            ...ANNOUNCEMENT_FALLBACK_DIVISIONS,
+            ...manpower.map(e => String(e.department || "").trim()).filter(Boolean)
+        ])];
+
+        // Cache signed URLs untuk pratinjau lampiran di daftar
+        const signedMap = new Map();
+        await Promise.all(list.map(async a => {
+            if (a.attachment_path) {
+                const url = await getSignedUrl("announcement-docs", a.attachment_path, 3600);
+                if (url) signedMap.set(a.id, url);
+            }
+        }));
+        if (token !== state.activePageToken) return;
+
+        // State lokal form 2 tahap
+        const selectedDivisions = new Set();
+        const selectedEmpIds = new Set();
+        let existingAttachment = { path: null, name: null, type: null, removed: false };
+
+        const countDraft = list.filter(a => a.status === "draft").length;
+        const countPub = list.filter(a => a.status === "published").length;
+
+        container.innerHTML = `
+            <div class="page-heading">
+                <div>
+                    <h2>${t("nav.announcements")}</h2>
+                    <p>${bi("Buat pengumuman bertahap, simpan sebagai draft atau publish ke Dashboard sasaran & WhatsApp manpower.", "Create structured announcements, save drafts or publish to targeted Dashboards & WhatsApp.")}</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="annToggleFormBtn">+ ${bi("Buat Pengumuman Baru", "New Announcement")}</button>
+            </div>
+
+            <div id="annNotice" class="hidden"></div>
+
+            <div class="stats-grid-3">
+                <div class="stat-card"><span>${bi("Total Pengumuman", "Total Announcements")}</span><strong>${list.length}</strong></div>
+                <div class="stat-card accent-amber"><span>Draft</span><strong>${countDraft}</strong></div>
+                <div class="stat-card accent-green"><span>Published</span><strong>${countPub}</strong></div>
+            </div>
+
+            <!-- FORM 2 TAHAP (TERSEMBUNYI SAMPAI KLIK BUAT / EDIT) -->
+            <div id="annFormWrapper" class="hidden">
+                <form id="annForm" novalidate>
+                    <input type="hidden" id="annEditId">
+
+                    <!-- TAHAP 1: INFORMASI PENGUMUMAN -->
+                    <div class="ann-step-box" id="annStep1Box">
+                        <div class="ann-step-header">
+                            <h4>1. ${bi("Informasi Pengumuman (Wajib Diisi Terlebih Dahulu)", "Announcement Metadata (Required First)")}</h4>
+                            <span class="ann-step-badge" id="annStep1Badge">${bi("Belum Lengkap", "Incomplete")}</span>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="annPurpose">${bi("Kategori Isi dan Tujuan *", "Category (Content & Purpose) *")}</label>
+                                <select id="annPurpose" required>
+                                    <option value="">— ${bi("Pilih Kategori Isi & Tujuan", "Select Category")} —</option>
+                                    ${ANNOUNCEMENT_PURPOSE_CATEGORIES.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("")}
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="annFormat">${bi("Sifat dan Format Pengumuman *", "Nature & Format *")}</label>
+                                <select id="annFormat" required>
+                                    <option value="">— ${bi("Pilih Sifat & Format", "Select Format")} —</option>
+                                    ${ANNOUNCEMENT_FORMAT_CATEGORIES.map(f => `<option value="${escapeHTML(f)}">${escapeHTML(f)}</option>`).join("")}
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="annDate">${bi("Tanggal Pengumuman *", "Announcement Date *")}</label>
+                                <input type="date" id="annDate" value="${todayISO()}" required>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="annBroadcastAs">${bi("Disiarkan Atas Nama *", "Broadcast On Behalf Of *")}</label>
+                                <input type="text" id="annBroadcastAs" placeholder="${bi("Contoh: Direktur Utama / Manajemen TKN / HRGA", "e.g. Board of Directors / HRGA")}" required>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="annTargetType">${bi("Sasaran Pengumuman *", "Target Audience *")}</label>
+                                <select id="annTargetType" required>
+                                    <option value="">— ${bi("Pilih Sasaran Pengumuman", "Select Target")} —</option>
+                                    <option value="all">${bi("Semua orang yang ada di sistem", "Everyone in the system")}</option>
+                                    <option value="divisions">${bi("Beberapa divisi tertentu", "Specific divisions")}</option>
+                                    <option value="individuals">${bi("Beberapa personal tertentu", "Specific individuals")}</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="annChannel">${bi("Saluran Distribusi *", "Distribution Channel *")}</label>
+                                <select id="annChannel" required>
+                                    <option value="">— ${bi("Pilih Saluran Distribusi", "Select Channel")} —</option>
+                                    <option value="system_only">${bi("Hanya diedarkan di dalam sistem", "System only")}</option>
+                                    <option value="system_and_whatsapp">${bi("Sistem + WhatsApp (nomor dari database manpower)", "System + WhatsApp (from manpower DB)")}</option>
+                                </select>
+                                <div class="form-hint" id="annWaHint"></div>
+                            </div>
+
+                            <!-- CHECKLIST DIVISI -->
+                            <div class="form-group full-width hidden" id="annDivisionWrap">
+                                <label>${bi("Pilih Divisi Sasaran *", "Select Target Divisions *")}</label>
+                                <div class="target-picker-wrap">
+                                    <div class="target-checklist-box" id="annDivisionList">
+                                        ${detectedDivisions.map(d => `
+                                            <label class="target-check-item">
+                                                <input type="checkbox" value="${escapeHTML(d)}" data-div-check>
+                                                <span class="target-check-meta"><strong>${escapeHTML(d)}</strong></span>
+                                            </label>`).join("")}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- CHECKLIST PERSONAL -->
+                            <div class="form-group full-width hidden" id="annIndividualWrap">
+                                <label>${bi("Pilih Personal Sasaran *", "Select Target Individuals *")}</label>
+                                <div class="target-picker-wrap">
+                                    <input type="search" id="annIndSearch" placeholder="${bi("Cari nama, jabatan, atau divisi...", "Search name, position, division...")}" style="height:36px;">
+                                    <div class="target-checklist-box" id="annIndividualList"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions" style="justify-content:space-between;">
+                            <span class="form-hint" id="annTargetSummary" style="margin:0;"></span>
+                            <button type="button" class="btn btn-navy btn-sm" id="annContinueStep2Btn">${bi("Lanjut ke Isi Pengumuman →", "Continue to Content →")}</button>
+                        </div>
+                    </div>
+
+                    <!-- TAHAP 2: ISI PENGUMUMAN & LAMPIRAN (TERKUNCI SAMPAI TAHAP 1 LENGKAP) -->
+                    <div class="ann-step-box is-locked" id="annStep2Box">
+                        <div class="ann-step-header">
+                            <h4>2. ${bi("Isi Pengumuman & Berkas Lampiran", "Announcement Content & Attachment")}</h4>
+                            <span class="ann-step-badge locked" id="annStep2Badge">${bi("Terkunci — Lengkapi Tahap 1", "Locked — Complete Step 1")}</span>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="annTitle">${bi("Judul Pengumuman *", "Announcement Title *")}</label>
+                            <input type="text" id="annTitle" placeholder="${bi("Contoh: Kebijakan Jam Kerja Ramadhan / Jadwal Rapat Evaluasi", "e.g. Policy Update / Quarterly Meeting")}" disabled required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="annContent">${bi("Isi Pengumuman (Teks) *", "Announcement Text *")}</label>
+                            <textarea id="annContent" rows="6" placeholder="${bi("Tulis isi pengumuman secara lengkap dan jelas...", "Write the announcement content...")}" disabled required></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="annFile">${bi("Lampiran Gambar / Dokumen PDF (Opsional)", "Image / PDF Attachment (Optional)")}</label>
+                            <input type="file" id="annFile" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" disabled>
+                            <div class="form-hint">${bi("Format didukung: JPG, PNG, WebP, GIF, atau PDF. Maksimal 5 MB.", "Supported: JPG, PNG, WebP, GIF, or PDF. Max 5 MB.")}</div>
+                            <div id="annExistingAttachment" class="hidden" style="margin-top:8px;"></div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-warning" id="saveAnnDraftBtn" disabled>${bi("Simpan Draft", "Save Draft")}</button>
+                            <button type="button" class="btn btn-primary" id="publishAnnBtn" disabled>${bi("Publish Pengumuman", "Publish Announcement")}</button>
+                            <button type="button" class="btn btn-secondary" id="cancelAnnFormBtn">${t("common.cancel")}</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- DAFTAR PENGUMUMAN -->
+            <div class="dashboard-panel">
+                <div class="section-header-row">
+                    <h3>${bi("Daftar Pengumuman (Draft & Published)", "Announcements List")}</h3>
+                </div>
+                <div class="toolbar">
+                    <input type="search" id="annListSearch" placeholder="${bi("Cari judul, kategori, isi, atau pengirim...", "Search title, category, content...")}">
+                    <select id="annListFilterStatus">
+                        <option value="">${bi("Semua Status", "All Status")}</option>
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                    </select>
+                </div>
+                <div id="annCardsWrap"></div>
+            </div>
+        `;
+
+        // Helper: render checklist personal dengan filter pencarian tanpa menghapus centang
+        function drawIndividualChecklist() {
+            const q = (document.getElementById("annIndSearch")?.value || "").toLowerCase().trim();
+            const wrap = document.getElementById("annIndividualList");
+            if (!wrap) return;
+            const filtered = manpower.filter(e => {
+                if (!q) return true;
+                return [e.full_name, e.position, e.department, e.email].some(v => String(v || "").toLowerCase().includes(q));
+            });
+            if (!filtered.length) {
+                wrap.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:12px;">${bi("Tidak ada personel ditemukan.", "No personnel found.")}</div>`;
+                return;
+            }
+            wrap.innerHTML = filtered.map(e => {
+                const waOk = Boolean(normalizeWaPhone(e.phone));
+                const checked = selectedEmpIds.has(e.employee_id) ? "checked" : "";
+                return `
+                    <label class="target-check-item">
+                        <input type="checkbox" value="${escapeHTML(e.employee_id)}" data-emp-check ${checked}>
+                        <span class="target-check-meta">
+                            <strong>${escapeHTML(e.full_name)}</strong>
+                            <span>${escapeHTML(e.department || "—")} · ${escapeHTML(e.position || "—")} · ${waOk ? "WA OK" : "No WA"}</span>
+                        </span>
+                    </label>`;
+            }).join("");
+        }
+
+        function getMissingStep1Fields() {
+            const missing = [];
+            if (!document.getElementById("annPurpose")?.value) missing.push(bi("Kategori Isi & Tujuan", "Category"));
+            if (!document.getElementById("annFormat")?.value) missing.push(bi("Sifat & Format", "Format"));
+            if (!document.getElementById("annDate")?.value) missing.push(bi("Tanggal Pengumuman", "Date"));
+            if (!document.getElementById("annBroadcastAs")?.value.trim()) missing.push(bi("Disiarkan Atas Nama", "Broadcast On Behalf Of"));
+            const tt = document.getElementById("annTargetType")?.value;
+            if (!tt) missing.push(bi("Sasaran Pengumuman", "Target Audience"));
+            else if (tt === "divisions" && selectedDivisions.size === 0) missing.push(bi("Minimal 1 divisi sasaran", "At least 1 division"));
+            else if (tt === "individuals" && selectedEmpIds.size === 0) missing.push(bi("Minimal 1 personal sasaran", "At least 1 individual"));
+            if (!document.getElementById("annChannel")?.value) missing.push(bi("Saluran Distribusi", "Distribution Channel"));
+            return missing;
+        }
+
+        function updateWaHintAndLock() {
+            const tt = document.getElementById("annTargetType")?.value || "";
+            const ch = document.getElementById("annChannel")?.value || "";
+
+            document.getElementById("annDivisionWrap")?.classList.toggle("hidden", tt !== "divisions");
+            document.getElementById("annIndividualWrap")?.classList.toggle("hidden", tt !== "individuals");
+
+            // Ringkasan jumlah sasaran
+            let targetEmps = [];
+            if (tt === "all") targetEmps = manpower;
+            else if (tt === "divisions") {
+                const dLow = [...selectedDivisions].map(d => d.toLowerCase());
+                targetEmps = manpower.filter(e => dLow.includes(String(e.department || "").trim().toLowerCase()));
+            } else if (tt === "individuals") {
+                targetEmps = manpower.filter(e => selectedEmpIds.has(e.employee_id));
+            }
+
+            const sumEl = document.getElementById("annTargetSummary");
+            if (sumEl) {
+                sumEl.textContent = tt
+                    ? bi(`Estimasi penerima: ${targetEmps.length} orang`, `Estimated recipients: ${targetEmps.length}`)
+                    : "";
+            }
+
+            const waHint = document.getElementById("annWaHint");
+            if (waHint) {
+                if (ch === "system_and_whatsapp") {
+                    const waValid = targetEmps.filter(e => normalizeWaPhone(e.phone)).length;
+                    waHint.textContent = bi(
+                        `${waValid} dari ${targetEmps.length} sasaran memiliki nomor WA valid di database manpower.`,
+                        `${waValid} of ${targetEmps.length} targets have valid WA numbers.`
+                    );
+                } else {
+                    waHint.textContent = "";
+                }
+            }
+
+            const missing = getMissingStep1Fields();
+            const complete = missing.length === 0;
+
+            const s1Badge = document.getElementById("annStep1Badge");
+            const s2Badge = document.getElementById("annStep2Badge");
+            const s2Box = document.getElementById("annStep2Box");
+
+            if (s1Badge) {
+                s1Badge.textContent = complete ? bi("✓ Lengkap", "✓ Complete") : bi("Belum Lengkap", "Incomplete");
+                s1Badge.classList.toggle("done", complete);
+            }
+            if (s2Badge) {
+                s2Badge.textContent = complete ? bi("Terbuka — Siap Diisi", "Unlocked — Ready") : bi("Terkunci — Lengkapi Tahap 1", "Locked — Complete Step 1");
+                s2Badge.classList.toggle("locked", !complete);
+                s2Badge.classList.toggle("done", complete);
+            }
+            s2Box?.classList.toggle("is-locked", !complete);
+
+            ["annTitle", "annContent", "annFile", "saveAnnDraftBtn", "publishAnnBtn"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !complete;
+            });
+            return complete;
+        }
+
+        function renderExistingAttUI() {
+            const box = document.getElementById("annExistingAttachment");
+            if (!box) return;
+            if (!existingAttachment.path || existingAttachment.removed) {
+                box.classList.add("hidden");
+                box.innerHTML = "";
+                return;
+            }
+            box.classList.remove("hidden");
+            box.innerHTML = `
+                <div class="announcement-attachment">
+                    <span class="badge badge-blue">${isImageAttachment(existingAttachment.path, existingAttachment.type) ? "IMG" : "PDF"}</span>
+                    <span style="flex:1;">${bi("Lampiran saat ini", "Current attachment")}: <strong>${escapeHTML(existingAttachment.name || "Lampiran")}</strong></span>
+                    <button type="button" class="btn btn-danger btn-xs" id="rmExistingAnnAttBtn">${bi("Hapus", "Remove")}</button>
+                </div>`;
+            document.getElementById("rmExistingAnnAttBtn")?.addEventListener("click", () => {
+                existingAttachment.removed = true;
+                renderExistingAttUI();
+            });
+        }
+
+        function resetFormAndOpen(ann = null) {
+            document.getElementById("annForm").reset();
+            selectedDivisions.clear();
+            selectedEmpIds.clear();
+            existingAttachment = { path: null, name: null, type: null, removed: false };
+
+            document.getElementById("annEditId").value = ann?.id || "";
+            document.getElementById("annPurpose").value = ann?.category_purpose || "";
+            document.getElementById("annFormat").value = ann?.category_format || "";
+            document.getElementById("annDate").value = ann?.announcement_date || todayISO();
+            document.getElementById("annBroadcastAs").value = ann?.broadcast_as || "";
+            document.getElementById("annTargetType").value = ann?.target_type || "";
+            document.getElementById("annChannel").value = ann?.delivery_channel || "";
+            document.getElementById("annTitle").value = ann?.title || "";
+            document.getElementById("annContent").value = ann?.content || "";
+
+            if (ann?.target_type === "divisions" && Array.isArray(ann.target_divisions)) {
+                ann.target_divisions.forEach(d => selectedDivisions.add(d));
+            }
+            if (ann?.target_type === "individuals" && Array.isArray(ann.target_employee_ids)) {
+                ann.target_employee_ids.forEach(id => selectedEmpIds.add(id));
+            }
+            if (ann?.attachment_path) {
+                existingAttachment = { path: ann.attachment_path, name: ann.attachment_name, type: ann.attachment_type, removed: false };
+            }
+
+            document.querySelectorAll("[data-div-check]").forEach(cb => {
+                cb.checked = selectedDivisions.has(cb.value);
+            });
+            drawIndividualChecklist();
+            renderExistingAttUI();
+            updateWaHintAndLock();
+
+            const wrap = document.getElementById("annFormWrapper");
+            wrap.classList.remove("hidden");
+            wrap.scrollIntoView({ behavior: "smooth" });
+        }
+
+        document.getElementById("annToggleFormBtn")?.addEventListener("click", () => resetFormAndOpen(null));
+        document.getElementById("cancelAnnFormBtn")?.addEventListener("click", () => {
+            document.getElementById("annFormWrapper")?.classList.add("hidden");
+        });
+
+        ["annPurpose", "annFormat", "annDate", "annBroadcastAs", "annTargetType", "annChannel"].forEach(id => {
+            document.getElementById(id)?.addEventListener("change", updateWaHintAndLock);
+            document.getElementById(id)?.addEventListener("input", updateWaHintAndLock);
+        });
+        document.getElementById("annDivisionList")?.addEventListener("change", ev => {
+            const cb = ev.target.closest("[data-div-check]");
+            if (!cb) return;
+            if (cb.checked) selectedDivisions.add(cb.value);
+            else selectedDivisions.delete(cb.value);
+            updateWaHintAndLock();
+        });
+        document.getElementById("annIndSearch")?.addEventListener("input", drawIndividualChecklist);
+        document.getElementById("annIndividualList")?.addEventListener("change", ev => {
+            const cb = ev.target.closest("[data-emp-check]");
+            if (!cb) return;
+            if (cb.checked) selectedEmpIds.add(cb.value);
+            else selectedEmpIds.delete(cb.value);
+            updateWaHintAndLock();
+        });
+        document.getElementById("annContinueStep2Btn")?.addEventListener("click", () => {
+            const missing = getMissingStep1Fields();
+            if (missing.length) {
+                showNotice("annNotice", bi(`Lengkapi Tahap 1 terlebih dahulu: ${missing.join(", ")}.`, `Please complete Step 1 first: ${missing.join(", ")}.`), "error");
+                return;
+            }
+            showNotice("annNotice", "");
+            document.getElementById("annStep2Box")?.scrollIntoView({ behavior: "smooth" });
+            document.getElementById("annTitle")?.focus();
+        });
+        // Simpan Draft / Publish
+        async function submitAnnouncement(targetStatus) {
+            showNotice("annNotice", "");
+            const missing = getMissingStep1Fields();
+            if (missing.length) {
+                showNotice("annNotice", bi(`Lengkapi seluruh isian Tahap 1 terlebih dahulu: ${missing.join(", ")}.`, `Complete Step 1 first: ${missing.join(", ")}.`), "error");
+                return;
+            }
+            const title = document.getElementById("annTitle").value.trim();
+            const content = document.getElementById("annContent").value.trim();
+            if (!title || !content) {
+                showNotice("annNotice", bi("Judul dan isi pengumuman wajib diisi.", "Title and content are required."), "error");
+                return;
+            }
+
+            const file = document.getElementById("annFile")?.files?.[0] || null;
+            if (file) {
+                const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
+                if (!allowed.includes(file.type)) {
+                    showNotice("annNotice", bi("Lampiran harus berupa gambar (JPG/PNG/WebP/GIF) atau dokumen PDF.", "Attachment must be an image or PDF."), "error");
+                    return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                    showNotice("annNotice", bi("Ukuran berkas lampiran maksimal 5 MB.", "Maximum file size is 5 MB."), "error");
+                    return;
+                }
+            }
+
+            const editId = document.getElementById("annEditId").value;
+            const targetType = document.getElementById("annTargetType").value;
+            const chosenEmps = targetType === "individuals"
+                ? manpower.filter(e => selectedEmpIds.has(e.employee_id))
+                : [];
+
+            setButtonLoading("saveAnnDraftBtn", true, "...", bi("Simpan Draft", "Save Draft"));
+            setButtonLoading("publishAnnBtn", true, "...", bi("Publish Pengumuman", "Publish Announcement"));
+
+            try {
+                let attPath = existingAttachment.removed ? null : existingAttachment.path;
+                let attName = existingAttachment.removed ? null : existingAttachment.name;
+                let attType = existingAttachment.removed ? null : existingAttachment.type;
+
+                if (file) {
+                    const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+                    const newPath = `ann_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+                    await uploadFileSafe("announcement-docs", newPath, file);
+                    attPath = newPath;
+                    attName = file.name;
+                    attType = file.type;
+                }
+
+                const payload = {
+                    category_purpose: document.getElementById("annPurpose").value,
+                    category_format: document.getElementById("annFormat").value,
+                    announcement_date: document.getElementById("annDate").value,
+                    broadcast_as: document.getElementById("annBroadcastAs").value.trim(),
+                    target_type: targetType,
+                    target_divisions: targetType === "divisions" ? [...selectedDivisions] : [],
+                    target_employee_ids: targetType === "individuals" ? [...selectedEmpIds] : [],
+                    target_user_ids: targetType === "individuals" ? chosenEmps.map(e => e.user_id).filter(Boolean) : [],
+                    delivery_channel: document.getElementById("annChannel").value,
+                    title,
+                    content,
+                    attachment_path: attPath,
+                    attachment_name: attName,
+                    attachment_type: attType,
+                    status: targetStatus,
+                    published_at: targetStatus === "published" ? new Date().toISOString() : null,
+                    updated_at: new Date().toISOString()
+                };
+                if (!editId) {
+                    payload.created_by = state.currentUser.id;
+                    payload.created_by_name = getDisplayName(profile);
+                }
+
+                const res = editId
+                    ? await supabaseClient.from("announcements").update(payload).eq("id", editId).select("*").single()
+                    : await supabaseClient.from("announcements").insert(payload).select("*").single();
+
+                if (res.error) throw res.error;
+                const saved = res.data;
+
+                await logActivity(
+                    "Pengumuman",
+                    `${targetStatus === "published" ? "Mempublish" : "Menyimpan draft"} pengumuman: ${title} (${payload.category_purpose})`
+                );
+
+                await renderManageAnnouncements(container, profile, token);
+                showNotice(
+                    "annNotice",
+                    targetStatus === "published"
+                        ? bi("Pengumuman berhasil dipublish dan tampil di Dashboard seluruh sasaran.", "Announcement published to targeted Dashboards.")
+                        : bi("Pengumuman berhasil disimpan sebagai Draft.", "Announcement saved as Draft."),
+                    "success"
+                );
+
+                if (targetStatus === "published" && saved.delivery_channel === "system_and_whatsapp") {
+                    openWaDispatchModal(saved, manpower);
+                }
+            } catch (err) {
+                setButtonLoading("saveAnnDraftBtn", false, "...", bi("Simpan Draft", "Save Draft"));
+                setButtonLoading("publishAnnBtn", false, "...", bi("Publish Pengumuman", "Publish Announcement"));
+                showNotice("annNotice", err.message || bi("Gagal menyimpan pengumuman.", "Failed to save announcement."), "error");
+            }
+        }
+
+        document.getElementById("saveAnnDraftBtn")?.addEventListener("click", () => submitAnnouncement("draft"));
+        document.getElementById("publishAnnBtn")?.addEventListener("click", () => submitAnnouncement("published"));
+
+        // Daftar pengumuman
+        const cardsWrap = document.getElementById("annCardsWrap");
+        function drawAnnouncementCards() {
+            const q = (document.getElementById("annListSearch")?.value || "").toLowerCase().trim();
+            const fs = document.getElementById("annListFilterStatus")?.value || "";
+            const rows = list.filter(a => {
+                if (fs && a.status !== fs) return false;
+                if (!q) return true;
+                return [a.title, a.content, a.category_purpose, a.category_format, a.broadcast_as]
+                    .some(v => String(v || "").toLowerCase().includes(q));
+            });
+
+            if (!rows.length) {
+                cardsWrap.innerHTML = `<div class="empty-state">${bi("Belum ada pengumuman yang cocok.", "No matching announcements.")}</div>`;
+                return;
+            }
+
+            cardsWrap.innerHTML = `<div class="announcement-grid">
+                ${rows.map(a => {
+                    const url = signedMap.get(a.id) || "";
+                    const isImg = isImageAttachment(a.attachment_path, a.attachment_type);
+                    const isDraft = a.status === "draft";
+                    const isCrisis = a.category_purpose === "Krisis dan Darurat";
+                    const snippet = String(a.content || "").length > 180 ? String(a.content).slice(0, 180) + "..." : String(a.content || "");
+                    return `
+                        <article class="announcement-card ${isDraft ? "is-draft" : (isCrisis ? "is-crisis" : "")}">
+                            <div class="announcement-meta-row">
+                                <div class="announcement-badges">
+                                    <span class="badge ${isDraft ? "badge-amber" : "badge-green"}">${isDraft ? "DRAFT" : "PUBLISHED"}</span>
+                                    <span class="badge ${getPurposeBadgeClass(a.category_purpose)}">${escapeHTML(a.category_purpose)}</span>
+                                </div>
+                                <span>${formatDate(a.announcement_date)}</span>
+                            </div>
+                            <h4 class="announcement-title">${escapeHTML(a.title)}</h4>
+                            <div class="announcement-badges">
+                                <span class="badge ${getFormatBadgeClass(a.category_format)}">${escapeHTML(a.category_format)}</span>
+                                ${a.delivery_channel === "system_and_whatsapp" ? `<span class="badge badge-green">Sistem + WA</span>` : `<span class="badge badge-gray">${bi("Sistem Saja", "System Only")}</span>`}
+                            </div>
+                            <div class="announcement-body">${nl2brEscaped(snippet)}</div>
+                            <div class="announcement-meta-footer">
+                                ${bi("Atas nama", "By")}: <strong>${escapeHTML(a.broadcast_as || "—")}</strong><br>
+                                ${bi("Sasaran", "Target")}: <strong>${escapeHTML(getAnnouncementTargetLabel(a))}</strong>
+                            </div>
+                            ${url ? `
+                                <div class="announcement-attachment">
+                                    ${isImg ? `<img src="${escapeHTML(url)}" class="announcement-attachment-thumb" data-ann-lb="${escapeHTML(url)}" data-cap="${escapeHTML(a.title)}" alt="">` : `<span class="badge badge-red">PDF</span>`}
+                                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(a.attachment_name || "Lampiran")}</span>
+                                    <a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">${bi("Lihat", "View")}</a>
+                                </div>` : ""}
+                            <div class="announcement-footer">
+                                <div class="cell-actions">
+                                    <button type="button" class="btn btn-secondary btn-xs" data-ann-act="edit" data-id="${escapeHTML(a.id)}">${t("common.edit")}</button>
+                                    ${isDraft
+                                        ? `<button type="button" class="btn btn-success btn-xs" data-ann-act="publish" data-id="${escapeHTML(a.id)}">Publish</button>`
+                                        : `<button type="button" class="btn btn-warning btn-xs" data-ann-act="unpublish" data-id="${escapeHTML(a.id)}">${bi("Ke Draft", "To Draft")}</button>`}
+                                    ${a.delivery_channel === "system_and_whatsapp"
+                                        ? `<button type="button" class="btn btn-whatsapp btn-xs" data-ann-act="wa" data-id="${escapeHTML(a.id)}">WhatsApp</button>` : ""}
+                                    <button type="button" class="btn btn-danger btn-xs" data-ann-act="delete" data-id="${escapeHTML(a.id)}">${t("common.delete")}</button>
+                                </div>
+                            </div>
+                        </article>`;
+                }).join("")}
+            </div>`;
+        }
+
+        drawAnnouncementCards();
+        document.getElementById("annListSearch")?.addEventListener("input", drawAnnouncementCards);
+        document.getElementById("annListFilterStatus")?.addEventListener("change", drawAnnouncementCards);
+
+        cardsWrap.addEventListener("click", async ev => {
+            const lbImg = ev.target.closest("[data-ann-lb]");
+            if (lbImg) { openLightbox(lbImg.dataset.annLb, lbImg.dataset.cap); return; }
+
+            const btn = ev.target.closest("[data-ann-act]");
+            if (!btn) return;
+            const ann = list.find(x => x.id === btn.dataset.id);
+            if (!ann) return;
+            const act = btn.dataset.annAct;
+
+            if (act === "edit") {
+                resetFormAndOpen(ann);
+            } else if (act === "wa") {
+                openWaDispatchModal(ann, manpower);
+            } else if (act === "publish") {
+                const { error } = await supabaseClient.from("announcements").update({ status: "published", published_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", ann.id);
+                if (error) { showNotice("annNotice", error.message, "error"); return; }
+                await logActivity("Pengumuman", `Mempublish pengumuman: ${ann.title}`);
+                await renderManageAnnouncements(container, profile, token);
+                if (ann.delivery_channel === "system_and_whatsapp") openWaDispatchModal(Object.assign({}, ann, { status: "published" }), manpower);
+            } else if (act === "unpublish") {
+                const { error } = await supabaseClient.from("announcements").update({ status: "draft", published_at: null, updated_at: new Date().toISOString() }).eq("id", ann.id);
+                if (error) { showNotice("annNotice", error.message, "error"); return; }
+                await logActivity("Pengumuman", `Menarik pengumuman ke draft: ${ann.title}`);
+                await renderManageAnnouncements(container, profile, token);
+            } else if (act === "delete") {
+                if (!confirm(bi(`Hapus pengumuman "${ann.title}"?`, `Delete "${ann.title}"?`))) return;
+                if (ann.attachment_path) {
+                    await supabaseClient.storage.from("announcement-docs").remove([ann.attachment_path]);
+                }
+                const { error } = await supabaseClient.from("announcements").delete().eq("id", ann.id);
+                if (error) { showNotice("annNotice", error.message, "error"); return; }
+                await logActivity("Pengumuman", `Menghapus pengumuman: ${ann.title}`);
+                await renderManageAnnouncements(container, profile, token);
+                showNotice("annNotice", bi("Pengumuman berhasil dihapus.", "Announcement deleted."), "success");
+            }
+        });
+    }
 
     /* ==================================
        7. MODULE 2: COMPANY PROFILE
@@ -1333,7 +2351,7 @@
             pdf.addImage(imgData, "JPEG", (pdf.internal.pageSize.getWidth() - drawW) / 2, 16, drawW, drawH);
             pdf.setFontSize(8);
             pdf.setTextColor(120);
-            pdf.text("PT Trimadara Karya Nusantara · Corporate Management System", 12, pdf.internal.pageSize.getHeight() - 6);
+            pdf.text("PT Trimadara Karya Nusantara · Business Management System", 12, pdf.internal.pageSize.getHeight() - 6);
             pdf.save(`struktur-organisasi-tkn-${todayISO()}.pdf`);
             showToast(bi("Struktur organisasi PDF berhasil diunduh.", "Org chart PDF downloaded."), "success");
         }
@@ -4347,7 +5365,7 @@
             const s5 = pptx.addSlide();
             s5.background = { color: "0F1930" };
             s5.addText("Terima Kasih", { x: 0, y: 2.0, w: 10, align: "center", fontSize: 40, bold: true, color: "FFFFFF" });
-            s5.addText("PT Trimadara Karya Nusantara • Corporate Management System v2.0", { x: 0, y: 3.1, w: 10, align: "center", fontSize: 14, color: "FECDD3" });
+            s5.addText("PT Trimadara Karya Nusantara • Business Management System v2.0", { x: 0, y: 3.1, w: 10, align: "center", fontSize: 14, color: "FECDD3" });
 
             await pptx.writeFile({ fileName: `presentasi-${tab}-tkn-${todayISO()}.pptx` });
             showToast(bi("Presentasi PowerPoint (.pptx) berhasil diunduh.", "PowerPoint (.pptx) downloaded."), "success");
@@ -4766,11 +5784,17 @@
        14. NAVIGATION & AUTH FLOW
     ================================== */
 
-    async function openPage(page) {
+        async function openPage(page) {
         const profile = state.currentProfile;
         if (!profile) return;
-        if (page === "settings" && !isSuperAdmin(profile.role)) page = "dashboard";
+        if (
+            (page === "settings" || page === "announcements" || page === "activity") &&
+            !isSuperAdmin(profile.role)
+        ) {
+            page = "dashboard";
+        }
         if (page === "reports" && !isManagementRole(profile.role)) page = "dashboard";
+
 
         state.currentPage = page;
         const token = ++state.activePageToken;
@@ -4790,8 +5814,10 @@
         const content = document.getElementById("pageContent");
         if (!content) return;
 
-        switch (page) {
+                switch (page) {
             case "dashboard": return renderDashboard(content, profile, token);
+            case "announcements": return renderManageAnnouncements(content, profile, token);
+            case "activity": return renderActivityPage(content, profile, token);
             case "company": return renderCompanyProfile(content, profile, token);
             case "manpower": return renderManpower(content, profile, token);
             case "project": return renderProjects(content, profile, token);
@@ -4831,9 +5857,13 @@
         document.getElementById("loginPage")?.classList.add("hidden");
         document.getElementById("appPage")?.classList.remove("hidden");
 
-        document.getElementById("settingsMenu")?.classList.toggle("hidden", !isSuperAdmin(profile.role));
+        const superAdmin = isSuperAdmin(profile.role);
+        document.getElementById("settingsMenu")?.classList.toggle("hidden", !superAdmin);
+        document.getElementById("announcementsMenu")?.classList.toggle("hidden", !superAdmin);
+        document.getElementById("activityMenu")?.classList.toggle("hidden", !superAdmin);
         document.getElementById("reportsMenu")?.classList.toggle("hidden", !isManagementRole(profile.role));
         document.getElementById("financeMenu")?.classList.remove("hidden"); // Open for all roles (RBAC handled inside)
+
 
         applyLanguage();
         startIdleMonitor();
