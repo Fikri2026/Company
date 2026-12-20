@@ -2174,39 +2174,39 @@
         };
     }
 
-    function buildOrgRowsForExcel(org) {
+        function buildOrgRowsForExcel(org) {
         const rows = [[
             "Level", "Divisi", "Unit / Departemen", "Jabatan / Formasi",
-            "Batas Formasi", "Nama Pejabat / Staf", "Email", "Status"
+            "Nama Pejabat / Staf", "Email", "Status"
         ]];
-        const pushRow = (lvl, div, unit, role, cap, person) => {
+        const pushRow = (lvl, div, unit, role, person) => {
             rows.push([
-                lvl, div, unit, role, cap,
+                lvl, div, unit, role,
                 person ? person.full_name : "(Kosong / Belum Diisi)",
                 person ? (person.email || "-") : "-",
                 person ? (EMP_STATUS_LABELS[person.employment_status]?.id || person.employment_status) : "Open"
             ]);
         };
-        if (org.dewanKomisaris.komUtama.length) org.dewanKomisaris.komUtama.forEach(p => pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris Utama", "1", p));
-        else pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris Utama", "1", null);
-        if (org.dewanKomisaris.komisaris.length) org.dewanKomisaris.komisaris.forEach(p => pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris", "1+", p));
-        else pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris", "1+", null);
+        if (org.dewanKomisaris.komUtama.length) org.dewanKomisaris.komUtama.forEach(p => pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris Utama", p));
+        else pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris Utama", null);
+        if (org.dewanKomisaris.komisaris.length) org.dewanKomisaris.komisaris.forEach(p => pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris", p));
+        else pushRow("Dewan Komisaris", "Dewan Komisaris", "Pengawasan", "Komisaris", null);
 
-        if (org.dewanDireksi.direktur.length) org.dewanDireksi.direktur.forEach(p => pushRow("Dewan Direksi", "Dewan Direksi", "Eksekutif", "Direktur", "1+", p));
-        else pushRow("Dewan Direksi", "Dewan Direksi", "Eksekutif", "Direktur", "1+", null);
+        if (org.dewanDireksi.direktur.length) org.dewanDireksi.direktur.forEach(p => pushRow("Dewan Direksi", "Dewan Direksi", "Eksekutif", "Direktur", p));
+        else pushRow("Dewan Direksi", "Dewan Direksi", "Eksekutif", "Direktur", null);
 
-        pushRow("Divisi Administrasi", "Administrasi", "HRGA", "Supervisor (Spv) HRGA", "1 Spv", org.admin.hrga.spv);
-        pushRow("Divisi Administrasi", "Administrasi", "HRGA", "Staf HRGA", "1 Staf", org.admin.hrga.staff);
-        pushRow("Divisi Administrasi", "Administrasi", "Legal", "Supervisor (Spv) Legal", "1 Spv (Tanpa Staf)", org.admin.legal.spv);
-        pushRow("Divisi Administrasi", "Administrasi", "FAT", "Supervisor (Spv) FAT", "1 Spv (Tanpa Staf)", org.admin.fat.spv);
+        pushRow("Divisi Administrasi", "Administrasi", "HRGA", "Supervisor (Spv) HRGA", org.admin.hrga.spv);
+        pushRow("Divisi Administrasi", "Administrasi", "HRGA", "Staf HRGA", org.admin.hrga.staff);
+        pushRow("Divisi Administrasi", "Administrasi", "Legal", "Supervisor (Spv) Legal", org.admin.legal.spv);
+        pushRow("Divisi Administrasi", "Administrasi", "FAT", "Supervisor (Spv) FAT", org.admin.fat.spv);
 
-        pushRow("Divisi Operasional", "Operasional", "Marketing", "Supervisor (Spv) Marketing", "1 Spv", org.ops.marketing.spv);
-        if (org.ops.marketing.staff.length) org.ops.marketing.staff.forEach(p => pushRow("Divisi Operasional", "Operasional", "Marketing", "Staf Marketing", "Tak Terbatas", p));
-        else pushRow("Divisi Operasional", "Operasional", "Marketing", "Staf Marketing", "Tak Terbatas", null);
+        pushRow("Divisi Operasional", "Operasional", "Marketing", "Supervisor (Spv) Marketing", org.ops.marketing.spv);
+        if (org.ops.marketing.staff.length) org.ops.marketing.staff.forEach(p => pushRow("Divisi Operasional", "Operasional", "Marketing", "Staf Marketing", p));
+        else pushRow("Divisi Operasional", "Operasional", "Marketing", "Staf Marketing", null);
 
-        pushRow("Divisi Operasional", "Operasional", "Produksi", "Supervisor (Spv) Produksi", "1 Spv", org.ops.produksi.spv);
-        if (org.ops.produksi.staff.length) org.ops.produksi.staff.forEach(p => pushRow("Divisi Operasional", "Operasional", "Produksi", "Staf Produksi", "Tak Terbatas", p));
-        else pushRow("Divisi Operasional", "Operasional", "Produksi", "Staf Produksi", "Tak Terbatas", null);
+        pushRow("Divisi Operasional", "Operasional", "Produksi", "Supervisor (Spv) Produksi", org.ops.produksi.spv);
+        if (org.ops.produksi.staff.length) org.ops.produksi.staff.forEach(p => pushRow("Divisi Operasional", "Operasional", "Produksi", "Staf Produksi", p));
+        else pushRow("Divisi Operasional", "Operasional", "Produksi", "Staf Produksi", null);
         return rows;
     }
 
@@ -2274,17 +2274,17 @@
                             <div class="org-division-title">${bi("Divisi Administrasi", "Administration Division")}</div>
                             <div class="org-units-grid">
                                 <div class="org-unit-card">
-                                    <div class="org-unit-head"><strong>HRGA</strong><span class="org-unit-quota">1 Spv · 1 Staf</span></div>
+                                    <div class="org-unit-head"><strong>HRGA</strong></div>
                                     ${seatHTML("Spv HRGA", org.admin.hrga.spv)}
                                     ${seatHTML("Staf HRGA", org.admin.hrga.staff)}
                                 </div>
                                 <div class="org-unit-card">
-                                    <div class="org-unit-head"><strong>Legal</strong><span class="org-unit-quota">1 Spv</span></div>
+                                    <div class="org-unit-head"><strong>Legal</strong></div>
                                     ${seatHTML("Spv Legal", org.admin.legal.spv)}
                                     <div style="font-size:10px;color:#64748b;margin-top:6px;text-align:center;">${bi("Tanpa staf", "No staff")}</div>
                                 </div>
                                 <div class="org-unit-card">
-                                    <div class="org-unit-head"><strong>FAT</strong><span class="org-unit-quota">1 Spv</span></div>
+                                    <div class="org-unit-head"><strong>FAT</strong></div>
                                     ${seatHTML("Spv FAT", org.admin.fat.spv)}
                                     <div style="font-size:10px;color:#64748b;margin-top:6px;text-align:center;">${bi("Tanpa staf", "No staff")}</div>
                                 </div>
@@ -2295,18 +2295,18 @@
                             <div class="org-division-title">${bi("Divisi Operasional", "Operations Division")}</div>
                             <div class="org-units-grid">
                                 <div class="org-unit-card">
-                                    <div class="org-unit-head"><strong>Marketing</strong><span class="org-unit-quota unlimited">1 Spv · ∞ Staf</span></div>
+                                    <div class="org-unit-head"><strong>Marketing</strong></div>
                                     ${seatHTML("Spv Marketing", org.ops.marketing.spv)}
                                     ${org.ops.marketing.staff.length
                                         ? org.ops.marketing.staff.map(s => seatHTML("Staf Marketing", s)).join("")
-                                        : seatHTML(`Staf (${bi("Tak terbatas", "Unlimited")})`, null)}
+                                        : seatHTML("Staf", null)}
                                 </div>
                                 <div class="org-unit-card">
-                                    <div class="org-unit-head"><strong>Produksi</strong><span class="org-unit-quota unlimited">1 Spv · ∞ Staf</span></div>
+                                    <div class="org-unit-head"><strong>Produksi</strong></div>
                                     ${seatHTML("Spv Produksi", org.ops.produksi.spv)}
                                     ${org.ops.produksi.staff.length
                                         ? org.ops.produksi.staff.map(s => seatHTML("Staf Produksi", s)).join("")
-                                        : seatHTML(`Staf (${bi("Tak terbatas", "Unlimited")})`, null)}
+                                        : seatHTML("Staf", null)}
                                 </div>
                             </div>
                         </div>
@@ -2355,6 +2355,98 @@
             pdf.save(`struktur-organisasi-tkn-${todayISO()}.pdf`);
             showToast(bi("Struktur organisasi PDF berhasil diunduh.", "Org chart PDF downloaded."), "success");
         }
+    }
+        function validateCompanyLegalFile(file) {
+        if (!file) return bi("Pilih berkas PDF atau JPG terlebih dahulu.", "Please choose a PDF or JPG file first.");
+        const ext = String(file.name || "").split(".").pop().toLowerCase();
+        const validExt = ["pdf", "jpg", "jpeg"].includes(ext);
+        const validMime = ["application/pdf", "image/jpeg", "image/jpg", "image/pjpeg"].includes(file.type);
+        if (!validExt || (file.type && !validMime)) {
+            return bi("Format tidak didukung! Hanya diperbolehkan berkas PDF atau JPG/JPEG.", "Unsupported format! Only PDF or JPG/JPEG files are allowed.");
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            return bi("Ukuran berkas maksimal 5 MB.", "Maximum file size is 5 MB.");
+        }
+        return "";
+    }
+
+    function isPdfLegalDoc(path, mimeType) {
+        return mimeType === "application/pdf" || /\.pdf$/i.test(String(path || ""));
+    }
+
+    function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error(bi("Gagal membaca berkas.", "Failed to read file.")));
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    function getImageNaturalSize(dataUrl) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+            img.onerror = () => reject(new Error(bi("Gagal membaca dimensi gambar.", "Failed to read image size.")));
+            img.src = dataUrl;
+        });
+    }
+
+    async function loadNibAttachmentPages(company) {
+        if (!company?.nib_doc_path || !supabaseClient) return [];
+
+        const { data: blob, error } = await supabaseClient.storage
+            .from("company-docs")
+            .download(company.nib_doc_path);
+        if (error || !blob) {
+            throw new Error(error?.message || bi("Gagal mengunduh lampiran NIB dari penyimpanan.", "Failed to download NIB attachment."));
+        }
+
+        const isPdf = isPdfLegalDoc(company.nib_doc_path, company.nib_doc_type || blob.type);
+
+        // Jika berkas JPG/JPEG
+        if (!isPdf) {
+            const dataUrl = await blobToDataUrl(blob);
+            const size = await getImageNaturalSize(dataUrl);
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            return [{ dataUrl, bytes, width: size.width, height: size.height }];
+        }
+
+        // Jika berkas PDF (konversi tiap halaman menjadi gambar resolusi tinggi via PDF.js)
+        if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== "function") {
+            throw new Error(bi("Library PDF.js belum dimuat. Pastikan tag script PDF.js sudah ditambahkan di index.html.", "PDF.js library not loaded."));
+        }
+        if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+
+        const pdfBuffer = await blob.arrayBuffer();
+        const pdfDoc = await window.pdfjsLib.getDocument({ data: pdfBuffer }).promise;
+        const pages = [];
+
+        for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+            const page = await pdfDoc.getPage(pageNum);
+            const baseViewport = page.getViewport({ scale: 1 });
+            const scale = Math.min(2, 1600 / Math.max(1, baseViewport.width));
+            const viewport = page.getViewport({ scale });
+
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+            const imgBlob = await new Promise((resolve, reject) => {
+                canvas.toBlob(b => b ? resolve(b) : reject(new Error(bi("Gagal mengonversi halaman PDF.", "Failed to convert PDF page."))), "image/jpeg", 0.9);
+            });
+
+            const bytes = new Uint8Array(await imgBlob.arrayBuffer());
+            pages.push({ dataUrl, bytes, width: canvas.width, height: canvas.height });
+        }
+        return pages;
     }
 
     async function exportCompanyProfilePDF(company, portfolio, org) {
@@ -2463,20 +2555,28 @@
         // PAGE 3: STRUKTUR ORGANISASI
         pdf.addPage();
         drawHeader("02 · STRUKTUR ORGANISASI");
+        let orgTableStartY = 30;
         const orgEl = document.getElementById("orgChartCapture");
         if (orgEl && window.html2canvas) {
             const c = await window.html2canvas(orgEl, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
             const img = c.toDataURL("image/jpeg", 0.9);
-            const iw = W - 24;
-            const ih = (c.height * iw) / c.width;
-            pdf.addImage(img, "JPEG", 12, 28, iw, Math.min(ih, 140));
+            const maxW = W - 24;
+            const maxH = 128;
+            let drawW = maxW;
+            let drawH = (c.height * drawW) / c.width;
+            if (drawH > maxH) {
+                drawH = maxH;
+                drawW = (c.width * drawH) / c.height;
+            }
+            pdf.addImage(img, "JPEG", (W - drawW) / 2, 28, drawW, drawH);
+            orgTableStartY = 28 + drawH + 8;
         }
         const orgRows = buildOrgRowsForExcel(org).slice(1);
         pdf.autoTable({
-            startY: 165,
+            startY: orgTableStartY,
             margin: { left: 14, right: 14 },
-            head: [["Level", "Unit", "Jabatan", "Batas", "Nama Pejabat"]],
-            body: orgRows.map(r => [r[0], r[2], r[3], r[4], r[5]]),
+            head: [["Level", "Unit", "Jabatan", "Nama Pejabat"]],
+            body: orgRows.map(r => [r[0], r[2], r[3], r[4]]),
             headStyles: { fillColor: [15, 31, 61], fontSize: 8 },
             styles: { fontSize: 7.5, cellPadding: 2.2 }
         });
@@ -2523,6 +2623,34 @@
             }
         }
 
+        // PAGE 4+: LAMPIRAN OTOMATIS DOKUMEN NIB (Berkas NPWP sengaja TIDAK disertakan)
+        if (company.nib_doc_path) {
+            try {
+                const nibPages = await loadNibAttachmentPages(company);
+                nibPages.forEach((pg, idx) => {
+                    pdf.addPage();
+                    const pageLabel = nibPages.length > 1 ? ` (HAL. ${idx + 1}/${nibPages.length})` : "";
+                    drawHeader(`04 · LAMPIRAN DOKUMEN NIB${pageLabel}`);
+
+                    const maxW = W - 28;
+                    const maxH = H - 44;
+                    const ratio = pg.width / Math.max(1, pg.height);
+                    let drawW = maxW;
+                    let drawH = drawW / ratio;
+                    if (drawH > maxH) {
+                        drawH = maxH;
+                        drawW = drawH * ratio;
+                    }
+                    const drawX = (W - drawW) / 2;
+                    const drawY = 26 + (maxH - drawH) / 2;
+                    pdf.addImage(pg.dataUrl, "JPEG", drawX, drawY, drawW, drawH, undefined, "FAST");
+                });
+            } catch (nibErr) {
+                console.warn("Lampiran NIB PDF gagal dimuat:", nibErr);
+                showToast(bi("Lampiran NIB gagal disisipkan ke PDF: ", "Failed to embed NIB in PDF: ") + (nibErr.message || ""), "error");
+            }
+        }
+
         // Page numbers
         const totalPages = pdf.internal.getNumberOfPages();
         for (let i = 2; i <= totalPages; i++) {
@@ -2539,8 +2667,8 @@
     async function exportCompanyProfileWord(company, portfolio, org) {
         const orgRows = buildOrgRowsForExcel(org);
         const { logo } = await getLogoDataUrls();
-        const orgTableRows = orgRows.slice(1).map(r => `
-            <tr><td>${escapeHTML(r[0])}</td><td>${escapeHTML(r[2])}</td><td>${escapeHTML(r[3])}</td><td>${escapeHTML(r[4])}</td><td>${escapeHTML(r[5])}</td></tr>
+                const orgTableRows = orgRows.slice(1).map(r => `
+            <tr><td>${escapeHTML(r[0])}</td><td>${escapeHTML(r[2])}</td><td>${escapeHTML(r[3])}</td><td>${escapeHTML(r[4])}</td></tr>
         `).join("");
         const portHTML = portfolio.length ? portfolio.map(p => `
             <div style="border-left:4px solid #b91c2c;padding:10px 14px;background:#f4f7fb;margin-bottom:14px;">
@@ -2549,11 +2677,23 @@
                 <p style="margin:2px 0;font-size:10pt;"><b>Lokasi:</b> ${escapeHTML(p.location || "-")} | <b>Pihak Terlibat:</b> ${escapeHTML(p.partner_parties || p.client_name || "-")}</p>
                 <p style="margin:4px 0 0;font-size:10pt;"><b>Hasil Projek:</b> ${nl2brEscaped(p.project_outcome || p.notes || "-")}</p>
             </div>`).join("") : `<p>Belum ada projek yang dipilih untuk Company Profile.</p>`;
+        showToast(bi("Menyusun Company Profile Word...", "Building Company Profile Word..."), "info");
 
+        // Ambil halaman lampiran NIB saja (berkas NPWP sengaja TIDAK diikutsertakan)
+        let nibPages = [];
+        if (company.nib_doc_path) {
+            try {
+                nibPages = await loadNibAttachmentPages(company);
+            } catch (nibErr) {
+                console.warn("Lampiran NIB Word gagal dimuat:", nibErr);
+                showToast(bi("Lampiran NIB gagal disisipkan ke Word: ", "Failed to embed NIB in Word: ") + (nibErr.message || ""), "error");
+            }
+        }
+      
         // Use real .docx via docx.js if loaded, else styled Word-compatible .doc fallback
         if (window.docx && window.docx.Document && window.docx.Packer) {
             try {
-                const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, HeadingLevel, AlignmentType } = window.docx;
+                const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, HeadingLevel, AlignmentType, ImageRun } = window.docx;
                 const makeRow = (cells, header = false) => new TableRow({
                     children: cells.map(txt => new TableCell({
                         shading: header ? { fill: "0F1F3D" } : undefined,
@@ -2586,8 +2726,8 @@
                     new Table({
                         width: { size: 100, type: WidthType.PERCENTAGE },
                         rows: [
-                            makeRow(["Level", "Unit", "Jabatan", "Batas Formasi", "Nama Pejabat"], true),
-                            ...orgRows.slice(1).map(r => makeRow([r[0], r[2], r[3], r[4], r[5]]))
+                            makeRow(["Level", "Unit", "Jabatan", "Nama Pejabat"], true),
+                            ...orgRows.slice(1).map(r => makeRow([r[0], r[2], r[3], r[4]]))
                         ]
                     }),
                     new Paragraph({ text: "4. Riwayat & Portofolio Projek", heading: HeadingLevel.HEADING_1, spacing: { before: 280, after: 120 } }),
@@ -2598,6 +2738,48 @@
                         new Paragraph({ text: `Hasil Projek: ${p.project_outcome || p.notes || "-"}`, spacing: { after: 100 } })
                     ]) : [new Paragraph("Belum ada projek yang dipilih untuk Company Profile.")])
                 ];
+
+                if (nibPages.length && ImageRun) {
+                    children.push(
+                        new Paragraph({
+                            text: "5. Lampiran Dokumen NIB",
+                            heading: HeadingLevel.HEADING_1,
+                            pageBreakBefore: true,
+                            spacing: { after: 120 }
+                        })
+                    );
+                    nibPages.forEach((pg, idx) => {
+                        const maxW = 520;
+                        const maxH = idx === 0 ? 630 : 720;
+                        const ratio = pg.width / Math.max(1, pg.height);
+                        let targetW = maxW;
+                        let targetH = Math.round(targetW / ratio);
+                        if (targetH > maxH) {
+                            targetH = maxH;
+                            targetW = Math.round(targetH * ratio);
+                        }
+                        if (idx > 0) {
+                            children.push(new Paragraph({ pageBreakBefore: true, text: "" }));
+                        }
+                        children.push(
+                            new Paragraph({
+                                alignment: AlignmentType.CENTER,
+                                spacing: { after: 80 },
+                                children: [new TextRun({
+                                    text: `${company.nib_doc_name || "Dokumen NIB"}${nibPages.length > 1 ? ` — Halaman ${idx + 1}/${nibPages.length}` : ""}`,
+                                    italics: true,
+                                    size: 18,
+                                    color: "64748B"
+                                })]
+                            }),
+                            new Paragraph({
+                                alignment: AlignmentType.CENTER,
+                                children: [new ImageRun({ data: pg.bytes, transformation: { width: targetW, height: targetH } })]
+                            })
+                        );
+                    });
+}
+              
                 const doc = new Document({ sections: [{ properties: {}, children }] });
                 const blob = await Packer.toBlob(doc);
                 downloadBlob(blob, `company-profile-tkn-${todayISO()}.docx`);
@@ -2628,9 +2810,17 @@
             <p><b>Visi:</b> ${nl2brEscaped(company.vision || "-")}</p>
             <p><b>Misi:</b> ${nl2brEscaped(company.mission || "-")}</p>
             <h2>3. Struktur Organisasi</h2>
-            <table><thead><tr><th>Level</th><th>Unit</th><th>Jabatan</th><th>Batas</th><th>Nama Pejabat</th></tr></thead><tbody>${orgTableRows}</tbody></table>
-            <h2>4. Riwayat & Portofolio Projek</h2>
-            ${portHTML}
+            <table><thead><tr><th>Level</th><th>Unit</th><th>Jabatan</th><th>Nama Pejabat</th></tr></thead><tbody>${orgTableRows}</tbody></table>
+                <h2>4. Riwayat & Portofolio Projek</h2>
+            ${portHTML}${nibPages.length ? `
+                <div style="page-break-before:always;"></div>
+                <h2>5. Lampiran Dokumen NIB</h2>
+                ${nibPages.map((pg, idx) => `
+                    <div style="text-align:center;margin-bottom:14px;${idx > 0 ? "page-break-before:always;" : ""}">
+                        <p style="font-size:9pt;color:#64748b;">${escapeHTML(company.nib_doc_name || "Dokumen NIB")}${nibPages.length > 1 ? ` — Halaman ${idx + 1}/${nibPages.length}` : ""}</p>
+                        <img src="${pg.dataUrl}" style="max-width:100%;height:auto;border:1px solid #cbd5e1;" alt="Lampiran NIB">
+                    </div>`).join("")}
+            ` : ""}
         </body></html>`;
         downloadBlob(new Blob(["\ufeff", html], { type: "application/msword" }), `company-profile-tkn-${todayISO()}.doc`);
         showToast(bi("Company Profile Word (.doc) berhasil diunduh.", "Company Profile Word (.doc) downloaded."), "success");
@@ -2639,7 +2829,8 @@
     async function renderCompanyProfile(container, profile, token) {
         renderLoading(container, t("nav.company"));
         const canEdit = canManageOperations(profile.role);
-
+        const canManageLegalDocs = isSuperAdmin(profile.role);
+        const canViewNpwpDoc = isManagementRole(profile.role);
         const [cpRes, empRes, projRes, attRes] = await Promise.allSettled([
             supabaseClient.from("company_profile").select("*").eq("id", 1).maybeSingle(),
             fetchMergedManpower(),
@@ -2658,6 +2849,65 @@
             .map(p => Object.assign({}, p, { attachments: allAtts.filter(a => a.project_id === p.id) }));
         const org = mapEmployeeToOrgChart(emps);
         const { logo } = await getLogoDataUrls();
+        const legalDocsConfig = [
+            {
+                key: "nib",
+                label: "NIB (Nomor Induk Berusaha)",
+                number: company.nib || "—",
+                path: company.nib_doc_path || "",
+                name: company.nib_doc_name || "",
+                type: company.nib_doc_type || "",
+                canView: true,
+                badgeText: bi("Otomatis masuk PDF & Word", "Auto-attached to PDF & Word"),
+                badgeClass: "badge-green"
+            },
+            {
+                key: "npwp",
+                label: "NPWP Perusahaan",
+                number: company.npwp || "—",
+                path: company.npwp_doc_path || "",
+                name: company.npwp_doc_name || "",
+                type: company.npwp_doc_type || "",
+                canView: canViewNpwpDoc,
+                badgeText: bi("Tidak otomatis masuk PDF & Word", "Excluded from PDF & Word"),
+                badgeClass: "badge-amber"
+            }
+        ];
+
+        const legalDocsHTML = legalDocsConfig.map(doc => {
+            const hasFile = Boolean(doc.path);
+            const isPdf = isPdfLegalDoc(doc.path, doc.type);
+            return `
+                <div class="company-doc-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="company-doc-type">${escapeHTML(doc.label)}</span>
+                        <span class="badge ${doc.badgeClass}" style="font-size:10px;">${escapeHTML(doc.badgeText)}</span>
+                    </div>
+                    <div class="company-doc-number">${escapeHTML(doc.number)}</div>
+                    <div style="font-size:12px;color:var(--muted);">
+                        ${hasFile
+                            ? `<strong style="color:var(--text-strong);">${isPdf ? "PDF" : "JPG"}</strong> · ${escapeHTML(doc.name || "Berkas terunggah")}`
+                            : bi("Belum ada berkas terunggah.", "No file uploaded yet.")}
+                    </div>
+                    ${hasFile ? `
+                        <div class="cell-actions" style="margin-top:4px;">
+                            ${doc.canView
+                                ? `<button type="button" class="btn btn-navy btn-xs" data-view-legal="${doc.key}">${bi("Lihat / Unduh", "View / Download")}</button>`
+                                : `<span class="badge badge-gray">${bi("Akses internal manajemen", "Management only")}</span>`}
+                            ${canManageLegalDocs
+                                ? `<button type="button" class="btn btn-danger btn-xs" data-del-legal="${doc.key}">${t("common.delete")}</button>`
+                                : ""}
+                        </div>` : ""}
+                    ${canManageLegalDocs ? `
+                        <div style="margin-top:8px;padding-top:10px;border-top:1px dashed var(--border);">
+                            <input type="file" id="legalFile_${doc.key}" accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg" style="width:100%;font-size:11.5px;margin-bottom:6px;">
+                            <button type="button" class="btn btn-primary btn-xs" data-upload-legal="${doc.key}" id="btnUploadLegal_${doc.key}">
+                                ${hasFile ? bi("Ganti Berkas", "Replace File") : bi("Unggah Berkas", "Upload File")}
+                            </button>
+                            <div class="form-hint">${bi("Hanya PDF atau JPG (maks. 5 MB).", "PDF or JPG only (max 5 MB).")}</div>
+                        </div>` : ""}
+                </div>`;
+        }).join("");
 
         container.innerHTML = `
             <div class="page-heading">
@@ -2719,6 +2969,17 @@
                 </form>
             </div>` : ""}
 
+            <!-- LAMPIRAN DOKUMEN LEGAL (NIB & NPWP) -->
+            <div class="dashboard-panel">
+                <div class="section-header-row">
+                    <h3>${bi("Lampiran Dokumen Legal (NIB & NPWP)", "Legal Document Attachments (NIB & NPWP)")}</h3>
+                </div>
+                <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
+                    ${bi("Format berkas yang diterima hanya PDF atau JPG/JPEG (maks. 5 MB). Saat Company Profile diunduh (PDF/Word), hanya dokumen NIB yang otomatis dilampirkan; dokumen NPWP tidak diikutsertakan.", "Only PDF or JPG/JPEG files (max 5 MB) are accepted. Only NIB is auto-attached to PDF/Word exports; NPWP is excluded.")}
+                </p>
+                <div class="company-docs-grid">${legalDocsHTML}</div>
+            </div>
+
             <!-- BAGAN STRUKTUR ORGANISASI -->
             <div class="dashboard-panel">
                 <div class="section-header-row">
@@ -2776,6 +3037,108 @@
         document.getElementById("dlCpPdfBtn")?.addEventListener("click", () => exportCompanyProfilePDF(company, portfolio, org));
         document.getElementById("dlCpWordBtn")?.addEventListener("click", () => exportCompanyProfileWord(company, portfolio, org));
         document.getElementById("goManagePortfolioBtn")?.addEventListener("click", () => openPage("project"));
+        
+      // Event Lihat / Unduh berkas NIB & NPWP
+        container.querySelectorAll("[data-view-legal]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const key = btn.dataset.viewLegal;
+                const path = key === "nib" ? company.nib_doc_path : company.npwp_doc_path;
+                const mime = key === "nib" ? company.nib_doc_type : company.npwp_doc_type;
+                const title = key === "nib" ? "Lampiran NIB" : "Lampiran NPWP";
+                if (!path) return;
+                const url = await getSignedUrl("company-docs", path, 3600);
+                if (!url) {
+                    showToast(bi("Gagal membuka berkas. Pastikan hak akses sesuai.", "Failed to open file."), "error");
+                    return;
+                }
+                if (isPdfLegalDoc(path, mime)) window.open(url, "_blank", "noopener");
+                else openLightbox(url, title);
+            });
+        });
+
+        // Event Unggah berkas NIB & NPWP (khusus Super Admin, format PDF atau JPG saja)
+        if (canManageLegalDocs) {
+            container.querySelectorAll("[data-upload-legal]").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const key = btn.dataset.uploadLegal;
+                    const input = document.getElementById(`legalFile_${key}`);
+                    const file = input?.files?.[0] || null;
+                    const errMsg = validateCompanyLegalFile(file);
+                    if (errMsg) {
+                        showNotice("companyNotice", errMsg, "error");
+                        return;
+                    }
+
+                    const extRaw = String(file.name.split(".").pop() || "").toLowerCase();
+                    const ext = extRaw === "pdf" ? "pdf" : "jpg";
+                    const contentType = ext === "pdf" ? "application/pdf" : "image/jpeg";
+                    const newPath = `${key}/${key}_${Date.now()}.${ext}`;
+                    const oldPath = key === "nib" ? company.nib_doc_path : company.npwp_doc_path;
+                    const defaultBtnText = oldPath ? bi("Ganti Berkas", "Replace File") : bi("Unggah Berkas", "Upload File");
+
+                    setButtonLoading(btn.id, true, bi("Mengunggah...", "Uploading..."), defaultBtnText);
+                    showNotice("companyNotice", "");
+
+                    try {
+                        const { error: upErr } = await supabaseClient.storage
+                            .from("company-docs")
+                            .upload(newPath, file, { upsert: true, contentType });
+                        if (upErr) throw upErr;
+
+                        const dbPayload = key === "nib"
+                            ? { nib_doc_path: newPath, nib_doc_name: file.name, nib_doc_type: contentType, updated_at: new Date().toISOString() }
+                            : { npwp_doc_path: newPath, npwp_doc_name: file.name, npwp_doc_type: contentType, updated_at: new Date().toISOString() };
+
+                        const { data: updatedRow, error: dbErr } = await supabaseClient
+                            .from("company_profile")
+                            .update(dbPayload)
+                            .eq("id", 1)
+                            .select("id")
+                            .maybeSingle();
+                        if (dbErr || !updatedRow) {
+                            await supabaseClient.storage.from("company-docs").remove([newPath]);
+                            throw dbErr || new Error(bi("Baris company_profile (id=1) tidak ditemukan atau akses UPDATE ditolak.", "company_profile row (id=1) not found or UPDATE blocked by RLS."));
+                        }
+
+                        if (oldPath && oldPath !== newPath) {
+                            await supabaseClient.storage.from("company-docs").remove([oldPath]);
+                        }
+
+                        await logActivity("Company Profile", `Mengunggah lampiran ${key.toUpperCase()}: ${file.name}`);
+                        await renderCompanyProfile(container, profile, token);
+                        showNotice("companyNotice", bi(`Lampiran ${key.toUpperCase()} berhasil diunggah.`, `${key.toUpperCase()} attachment uploaded.`), "success");
+                    } catch (err) {
+                        setButtonLoading(btn.id, false, "...", defaultBtnText);
+                        showNotice("companyNotice", err.message || bi("Gagal mengunggah berkas.", "Upload failed."), "error");
+                    }
+                });
+            });
+
+            // Event Hapus berkas NIB & NPWP (khusus Super Admin)
+            container.querySelectorAll("[data-del-legal]").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const key = btn.dataset.delLegal;
+                    const oldPath = key === "nib" ? company.nib_doc_path : company.npwp_doc_path;
+                    if (!oldPath) return;
+                    if (!confirm(bi(`Hapus berkas lampiran ${key.toUpperCase()} ini?`, `Delete ${key.toUpperCase()} attachment?`))) return;
+
+                    const clearPayload = key === "nib"
+                        ? { nib_doc_path: null, nib_doc_name: null, nib_doc_type: null, updated_at: new Date().toISOString() }
+                        : { npwp_doc_path: null, npwp_doc_name: null, npwp_doc_type: null, updated_at: new Date().toISOString() };
+
+                    const { error: dbErr } = await supabaseClient.from("company_profile").update(clearPayload).eq("id", 1);
+                    if (dbErr) {
+                        showNotice("companyNotice", dbErr.message, "error");
+                        return;
+                    }
+                    await supabaseClient.storage.from("company-docs").remove([oldPath]);
+                    await logActivity("Company Profile", `Menghapus lampiran ${key.toUpperCase()}`);
+                    await renderCompanyProfile(container, profile, token);
+                    showNotice("companyNotice", bi(`Lampiran ${key.toUpperCase()} berhasil dihapus.`, `${key.toUpperCase()} attachment deleted.`), "success");
+                });
+            });
+        }
+
 
         if (!canEdit) return;
         const formPanel = document.getElementById("companyFormPanel");
