@@ -903,6 +903,13 @@
                 health_insurance_no: e.health_insurance_no || "",
                 org_division: e.org_division || "",
                 org_unit: e.org_unit || "",
+                gender: e.gender || p.gender || "",
+                last_education: p.last_education || e.last_education || "",
+                join_date: e.join_date || r.join_date || "",
+                placement_region: e.placement_region || "",
+                placement_position: e.placement_position || "",
+                placement_start_date: e.placement_start_date || "",
+                placement_end_date: e.placement_end_date || "",
                 avatar_url: p.avatar_url || "",
                 birth_place: p.birth_place || "",
                 birth_date: p.birth_date || "",
@@ -3215,12 +3222,14 @@
                 <div class="kv-item"><span>${bi("Telepon", "Phone")}</span><strong>${escapeHTML(emp.phone || "—")}</strong></div>
                 <div class="kv-item"><span>${bi("Tanggal Bergabung", "Join Date")}</span><strong>${formatDate(emp.join_date)}</strong></div>
                 <div class="kv-item"><span>${bi("Lama Bergabung", "Tenure")}</span><strong>${escapeHTML(calcTenure(emp.join_date))}</strong></div>
-                <div class="kv-item"><span>${bi("Tempat / Tanggal Lahir", "Place / Date of Birth")}</span><strong>${escapeHTML(emp.birth_place || "—")}, ${formatDate(emp.birth_date)}</strong></div>
+                <div class="kv-item"><span>${bi("Tempat / Tanggal Lahir", "Place / Date of Birth")}</span><strong>${escapeHTML(emp.birth_place || "—")}, ${formatDate(emp.birth_date)}${calcAgeYears(emp.birth_date) !== null && calcAgeYears(emp.birth_date) >= 0 ? ` (${escapeHTML(formatAgeLabel(emp.birth_date))})` : ""}</strong></div>
                 <div class="kv-item"><span>${bi("Agama", "Religion")}</span><strong>${escapeHTML(emp.religion || "—")}</strong></div>
+                <div class="kv-item"><span>${bi("Jenis Kelamin", "Gender")}</span><strong>${escapeHTML(normalizeGender(emp.gender) || "—")}</strong></div>
                 <div class="kv-item full-width"><span>${bi("Alamat Domisili", "Address")}</span><p>${emp.address ? nl2brEscaped(emp.address) : "—"}</p></div>
                 <div class="kv-item full-width"><span>${bi("Riwayat Pendidikan", "Education")}</span><p>${emp.education_history ? nl2brEscaped(emp.education_history) : "—"}</p></div>
                 <div class="kv-item"><span>${bi("Jaminan Ketenagakerjaan (BPJS TK)", "Employment Social Security")}</span><div>${bpjsBadge} ${emp.bpjs_tk_no ? `<span class="cell-sub">${escapeHTML(emp.bpjs_tk_no)}</span>` : ""}</div></div>
                 <div class="kv-item"><span>${bi("Jaminan Kesehatan", "Health Insurance")}</span><div>${healthBadge} ${emp.health_insurance_no ? `<span class="cell-sub">${escapeHTML(emp.health_insurance_no)}</span>` : ""}</div></div>
+                ${renderPlacementDetailKV(emp)}
             </div>
             <h4 style="margin-bottom:10px;color:var(--text-strong);">${bi("Berkas Lampiran Pribadi", "Personal Documents")}</h4>
             <div class="docs-grid">
@@ -3238,6 +3247,1459 @@
         document.getElementById("closeEmpModal")?.addEventListener("click", closeModal);
     }
 
+    const MANPOWER_MONTHS = [
+        { val: 1, id: "Januari", en: "January" },
+        { val: 2, id: "Februari", en: "February" },
+        { val: 3, id: "Maret", en: "March" },
+        { val: 4, id: "April", en: "April" },
+        { val: 5, id: "Mei", en: "May" },
+        { val: 6, id: "Juni", en: "June" },
+        { val: 7, id: "Juli", en: "July" },
+        { val: 8, id: "Agustus", en: "August" },
+        { val: 9, id: "September", en: "September" },
+        { val: 10, id: "Oktober", en: "October" },
+        { val: 11, id: "November", en: "November" },
+        { val: 12, id: "Desember", en: "December" }
+    ];
+
+    const MANPOWER_RECAP_CATEGORIES = [
+        { value: "employment_status", id: "a. Rekap Berdasarkan Status Kepegawaian", en: "a. By Employment Status", colId: "Status Kepegawaian", colEn: "Employment Status" },
+        { value: "position", id: "b. Rekap Berdasarkan Jabatan", en: "b. By Position", colId: "Jabatan", colEn: "Position" },
+        { value: "department", id: "c. Rekap Berdasarkan Divisi/Unit", en: "c. By Division/Unit", colId: "Divisi / Unit", colEn: "Division / Unit" },
+        { value: "contract_type", id: "d. Rekap Berdasarkan Status Kontrak", en: "d. By Contract Type", colId: "Status Kontrak (UU)", colEn: "Contract Type" },
+        { value: "role", id: "e. Rekap Berdasarkan Role Akun", en: "e. By Account Role", colId: "Role Akun", colEn: "Account Role" },
+        { value: "insurance", id: "f. Rekap Berdasarkan Status TK dan Kes", en: "f. By BPJS TK & Health Status", colId: "Status Jaminan TK & Kes", colEn: "BPJS TK & Health Status" },
+        { value: "gender", id: "g. Rekap Berdasarkan Jenis Kelamin", en: "g. By Gender", colId: "Jenis Kelamin", colEn: "Gender" },
+        { value: "education", id: "h. Rekap Berdasarkan Pendidikan Terakhir", en: "h. By Latest Education", colId: "Pendidikan Terakhir", colEn: "Latest Education" },
+        { value: "tenure", id: "i. Rekap Berdasarkan Lama Bergabung", en: "i. By Tenure", colId: "Lama Bergabung", colEn: "Tenure" },
+        { value: "age", id: "j. Rekap Berdasarkan Usia", en: "j. By Age", colId: "Rentang Usia", colEn: "Age Group" }
+    ];
+
+    function normalizeGender(val) {
+        const s = String(val || "").trim().toLowerCase();
+        if (["laki-laki", "laki laki", "l", "male", "pria"].includes(s)) return "Laki-laki";
+        if (["perempuan", "p", "female", "wanita"].includes(s)) return "Perempuan";
+        return "";
+    }
+
+    function getDaysInMonth(year, month1To12) {
+        return new Date(Number(year), Number(month1To12), 0).getDate();
+    }
+
+    function parseIsoDateParts(isoStr) {
+        const fallback = todayISO();
+        const raw = /^\d{4}-\d{2}-\d{2}/.test(String(isoStr || "")) ? String(isoStr).slice(0, 10) : fallback;
+        const [y, m, d] = raw.split("-").map(Number);
+        if (!y || !m || !d) {
+            const [fy, fm, fd] = fallback.split("-").map(Number);
+            return { year: fy, month: fm, day: fd };
+        }
+        return { year: y, month: m, day: d };
+    }
+
+    function buildIsoFromParts(year, month, day) {
+        const y = Number(year);
+        const m = Number(month);
+        const maxD = getDaysInMonth(y, m);
+        const d = Math.min(Math.max(1, Number(day)), maxD);
+        return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+
+    function getTenureMonths(joinDate) {
+        if (!joinDate) return null;
+        const s = String(joinDate).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+        const start = new Date(s + "T00:00:00");
+        if (Number.isNaN(start.getTime())) return null;
+        const now = new Date();
+        let months = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+        if (now.getDate() < start.getDate()) months -= 1;
+        return months;
+    }
+
+    function getTenureBucket(joinDate) {
+        const months = getTenureMonths(joinDate);
+        if (months === null) return "Belum Diisi";
+        if (months < 0) return "Belum Dimulai";
+        if (months < 3) return "< 3 Bulan";
+        if (months < 6) return "3 – < 6 Bulan";
+        if (months < 12) return "6 – < 12 Bulan";
+        if (months < 24) return "1 – < 2 Tahun";
+        if (months < 60) return "2 – < 5 Tahun";
+        return "≥ 5 Tahun";
+    }
+
+    function calcAgeYears(birthDate) {
+        if (!birthDate) return null;
+        const s = String(birthDate).trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+        const [y, m, d] = s.split("-").map(Number);
+        const dob = new Date(y, m - 1, d);
+        if (Number.isNaN(dob.getTime()) || dob.getFullYear() !== y || dob.getMonth() !== m - 1 || dob.getDate() !== d) {
+            return null;
+        }
+        const now = new Date();
+        let age = now.getFullYear() - y;
+        const monthDiff = now.getMonth() - (m - 1);
+        if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < d)) age -= 1;
+        return age;
+    }
+
+    function formatAgeLabel(birthDate) {
+        const age = calcAgeYears(birthDate);
+        if (age === null) return "—";
+        if (age < 0) return bi("Tidak Valid", "Invalid");
+        return `${age} ${bi("Tahun", age === 1 ? "Year" : "Years")}`;
+    }
+
+    function getAgeBucket(birthDate) {
+        const age = calcAgeYears(birthDate);
+        if (age === null) return "Belum Diisi";
+        if (age < 0) return "Tanggal Tidak Valid";
+        if (age < 20) return "< 20 Tahun";
+        if (age <= 25) return "20 – 25 Tahun";
+        if (age <= 30) return "26 – 30 Tahun";
+        if (age <= 35) return "31 – 35 Tahun";
+        if (age <= 40) return "36 – 40 Tahun";
+        if (age <= 45) return "41 – 45 Tahun";
+        if (age <= 50) return "46 – 50 Tahun";
+        if (age <= 55) return "51 – 55 Tahun";
+        return "> 55 Tahun";
+    }
+  
+    function extractLastEducation(emp) {
+        const raw = String(emp?.last_education || emp?.education_history || "").trim();
+        if (!raw) return "Belum Diisi";
+        if (/\b(s[\s.-]*3|doktor|ph\.?d)\b/i.test(raw)) return "S3 / Doktor";
+        if (/\b(s[\s.-]*2|magister|master|mba|m\.?\s*(pd|kom|si|m|h|t|e|sc|ba|eng|hum|sos|ak|ed|kes|psi|sn|tr|farm|stat|kn))\b/i.test(raw)) return "S2 / Magister";
+        if (/\b(d[\s.-]*4|sarjana\s+terapan|s\.?\s*tr)\b/i.test(raw)) return "D4 / Sarjana Terapan";
+        if (/\b(s[\s.-]*1|sarjana|bachelor|s\.?\s*(pd|kom|e|h|t|si|psi|sos|ak|ked|ip|pi|farm|kep|gz|hum|sn|tr|ag|pt))\b/i.test(raw)) return "S1 / Sarjana";
+        if (/\b(d[\s.-]*3|diploma\s*(3|iii)|a\.?\s*md)\b/i.test(raw)) return "D3 / Diploma III";
+        if (/\b(d[\s.-]*2|diploma\s*(2|ii))\b/i.test(raw)) return "D2 / Diploma II";
+        if (/\b(d[\s.-]*1|diploma\s*(1|i))\b/i.test(raw)) return "D1 / Diploma I";
+        if (/\b(smk|sma|ma|slta|paket\s*c|sederajat)\b/i.test(raw)) return "SMA / SMK / Sederajat";
+        if (/\b(smp|mts|sltp|paket\s*b)\b/i.test(raw)) return "SMP / Sederajat";
+        if (/\b(sd|mi|paket\s*a)\b/i.test(raw)) return "SD / Sederajat";
+        return "Lainnya";
+    }
+
+    function formatPct(count, total) {
+        if (!total) return "0%";
+        return `${((count / total) * 100).toFixed(1).replace(/\.0$/, "")}%`;
+    }
+
+    function buildManpowerRecap(list, categoryKey) {
+        const total = list.length;
+        const meta = MANPOWER_RECAP_CATEGORIES.find(c => c.value === categoryKey) || MANPOWER_RECAP_CATEGORIES[0];
+        const rows = [];
+        let extraNote = "";
+
+        const pushDynamicGroups = (getter, emptyLabel, badgeClass = "badge-blue") => {
+            const map = new Map();
+            list.forEach(r => {
+                const raw = String(getter(r) || "").trim();
+                const display = raw || emptyLabel;
+                const key = display.toLowerCase();
+                if (!map.has(key)) map.set(key, { label: display, count: 0, isEmpty: !raw });
+                map.get(key).count += 1;
+            });
+            const items = Array.from(map.values()).sort((a, b) => {
+                if (a.isEmpty !== b.isEmpty) return a.isEmpty ? 1 : -1;
+                if (b.count !== a.count) return b.count - a.count;
+                return a.label.localeCompare(b.label, "id");
+            });
+            items.forEach(it => rows.push({
+                label: it.label,
+                count: it.count,
+                pct: formatPct(it.count, total),
+                badge: it.isEmpty ? "badge-gray" : badgeClass
+            }));
+        };
+
+        if (meta.value === "employment_status") {
+            ["aktif", "nonaktif", "cuti", "resign"].forEach(k => {
+                const st = EMP_STATUS_LABELS[k];
+                const cnt = list.filter(r => r.employment_status === k).length;
+                rows.push({ label: bi(st.id, st.en), count: cnt, pct: formatPct(cnt, total), badge: st.badge });
+            });
+            const otherCnt = list.filter(r => !["aktif", "nonaktif", "cuti", "resign"].includes(r.employment_status)).length;
+            if (otherCnt > 0) rows.push({ label: bi("Lainnya", "Others"), count: otherCnt, pct: formatPct(otherCnt, total), badge: "badge-gray" });
+        } else if (meta.value === "position") {
+            pushDynamicGroups(r => r.position, bi("Belum Diisi", "Unassigned"), "badge-blue");
+        } else if (meta.value === "department") {
+            pushDynamicGroups(r => r.department || r.org_division || r.org_unit, bi("Belum Diisi", "Unassigned"), "badge-purple");
+        } else if (meta.value === "contract_type") {
+            const known = new Set(CONTRACT_TYPES.map(c => c.value));
+            CONTRACT_TYPES.forEach(c => {
+                const cnt = list.filter(r => (r.contract_type || "PKWTT") === c.value).length;
+                rows.push({ label: bi(c.id, c.en), count: cnt, pct: formatPct(cnt, total), badge: "badge-purple" });
+            });
+            const extras = new Map();
+            list.forEach(r => {
+                const v = r.contract_type || "PKWTT";
+                if (!known.has(v)) extras.set(v, (extras.get(v) || 0) + 1);
+            });
+            extras.forEach((cnt, lbl) => rows.push({ label: lbl, count: cnt, pct: formatPct(cnt, total), badge: "badge-gray" }));
+        } else if (meta.value === "role") {
+            Object.entries(ROLE_NAMES).forEach(([roleKey, roleLabel]) => {
+                const cnt = list.filter(r => (r.active_role || r.assigned_role || "karyawan") === roleKey).length;
+                rows.push({ label: roleLabel, count: cnt, pct: formatPct(cnt, total), badge: "badge-blue" });
+            });
+        } else if (meta.value === "insurance") {
+            const tkSudah = list.filter(r => r.bpjs_tk_status === "sudah").length;
+            const tkBelum = total - tkSudah;
+            const kesTkn = list.filter(r => r.health_insurance_status === "tkn").length;
+            const kesPrib = total - kesTkn;
+
+            const combos = [
+                { label: bi("TK: Sudah (TKN) & Kes: Ditanggung TKN", "TK: Covered & Health: Covered"), match: r => r.bpjs_tk_status === "sudah" && r.health_insurance_status === "tkn", badge: "badge-green" },
+                { label: bi("TK: Sudah (TKN) & Kes: Pribadi", "TK: Covered & Health: Personal"), match: r => r.bpjs_tk_status === "sudah" && r.health_insurance_status !== "tkn", badge: "badge-blue" },
+                { label: bi("TK: Belum & Kes: Ditanggung TKN", "TK: Not Covered & Health: Covered"), match: r => r.bpjs_tk_status !== "sudah" && r.health_insurance_status === "tkn", badge: "badge-amber" },
+                { label: bi("TK: Belum & Kes: Pribadi", "TK: Not Covered & Health: Personal"), match: r => r.bpjs_tk_status !== "sudah" && r.health_insurance_status !== "tkn", badge: "badge-gray" }
+            ];
+            combos.forEach(cb => {
+                const cnt = list.filter(cb.match).length;
+                rows.push({ label: cb.label, count: cnt, pct: formatPct(cnt, total), badge: cb.badge });
+            });
+            extraNote = bi(
+                `Ringkasan terpisah — BPJS Ketenagakerjaan: ${tkSudah} Sudah (TKN), ${tkBelum} Belum | Jaminan Kesehatan: ${kesTkn} Ditanggung TKN, ${kesPrib} Pribadi.`,
+                `Separate totals — BPJS TK: ${tkSudah} Covered, ${tkBelum} Not Covered | Health: ${kesTkn} Covered by TKN, ${kesPrib} Personal.`
+            );
+        } else if (meta.value === "gender") {
+            const cL = list.filter(r => normalizeGender(r.gender) === "Laki-laki").length;
+            const cP = list.filter(r => normalizeGender(r.gender) === "Perempuan").length;
+            const cU = total - cL - cP;
+            rows.push({ label: "Laki-laki", count: cL, pct: formatPct(cL, total), badge: "badge-blue" });
+            rows.push({ label: "Perempuan", count: cP, pct: formatPct(cP, total), badge: "badge-purple" });
+            if (cU > 0) rows.push({ label: bi("Belum Diisi", "Not Specified"), count: cU, pct: formatPct(cU, total), badge: "badge-gray" });
+            extraNote = cU > 0
+                ? bi(`Terdapat ${cU} data lama yang belum memiliki isian jenis kelamin. Silakan klik Edit pada daftar manpower untuk melengkapinya.`, `${cU} legacy records have no gender set yet. Click Edit to update.`)
+                : "";
+        } else if (meta.value === "education") {
+            const order = [
+                "S3 / Doktor", "S2 / Magister", "D4 / Sarjana Terapan", "S1 / Sarjana",
+                "D3 / Diploma III", "D2 / Diploma II", "D1 / Diploma I",
+                "SMA / SMK / Sederajat", "SMP / Sederajat", "SD / Sederajat", "Lainnya", "Belum Diisi"
+            ];
+            const counts = new Map();
+            list.forEach(r => {
+                const lvl = extractLastEducation(r);
+                counts.set(lvl, (counts.get(lvl) || 0) + 1);
+            });
+            order.forEach(lvl => {
+                const cnt = counts.get(lvl) || 0;
+                if (cnt > 0 || ["S1 / Sarjana", "D3 / Diploma III", "SMA / SMK / Sederajat"].includes(lvl)) {
+                    rows.push({ label: lvl, count: cnt, pct: formatPct(cnt, total), badge: lvl === "Belum Diisi" ? "badge-gray" : "badge-blue" });
+                }
+            });
+            extraNote = bi(
+                "Jenjang diekstrak otomatis dari kolom Riwayat Pendidikan Terakhir pada menu Profil Saya masing-masing karyawan.",
+                "Levels are extracted automatically from each employee's Education History in My Profile."
+            );
+        } else if (meta.value === "tenure") {
+            const order = [
+                { key: "Belum Dimulai", badge: "badge-gray", optional: true },
+                { key: "< 3 Bulan", badge: "badge-amber", optional: false },
+                { key: "3 – < 6 Bulan", badge: "badge-amber", optional: false },
+                { key: "6 – < 12 Bulan", badge: "badge-blue", optional: false },
+                { key: "1 – < 2 Tahun", badge: "badge-blue", optional: false },
+                { key: "2 – < 5 Tahun", badge: "badge-green", optional: false },
+                { key: "≥ 5 Tahun", badge: "badge-green", optional: false },
+                { key: "Belum Diisi", badge: "badge-gray", optional: true }
+            ];
+            order.forEach(b => {
+                const cnt = list.filter(r => getTenureBucket(r.join_date) === b.key).length;
+                if (!b.optional || cnt > 0) {
+                    rows.push({ label: b.key, count: cnt, pct: formatPct(cnt, total), badge: b.badge });
+                }
+            });
+        } else if (meta.value === "age") {
+            const order = [
+                { key: "< 20 Tahun", badge: "badge-amber", optional: false },
+                { key: "20 – 25 Tahun", badge: "badge-blue", optional: false },
+                { key: "26 – 30 Tahun", badge: "badge-blue", optional: false },
+                { key: "31 – 35 Tahun", badge: "badge-green", optional: false },
+                { key: "36 – 40 Tahun", badge: "badge-green", optional: false },
+                { key: "41 – 45 Tahun", badge: "badge-purple", optional: false },
+                { key: "46 – 50 Tahun", badge: "badge-purple", optional: false },
+                { key: "51 – 55 Tahun", badge: "badge-amber", optional: false },
+                { key: "> 55 Tahun", badge: "badge-red", optional: false },
+                { key: "Tanggal Tidak Valid", badge: "badge-red", optional: true },
+                { key: "Belum Diisi", badge: "badge-gray", optional: true }
+            ];
+            order.forEach(b => {
+                const cnt = list.filter(r => getAgeBucket(r.birth_date) === b.key).length;
+                if (!b.optional || cnt > 0) {
+                    rows.push({ label: b.key, count: cnt, pct: formatPct(cnt, total), badge: b.badge });
+                }
+            });
+
+            const validAges = [];
+            let missingAge = 0;
+            let invalidAge = 0;
+            list.forEach(r => {
+                const age = calcAgeYears(r.birth_date);
+                if (age === null) missingAge += 1;
+                else if (age < 0) invalidAge += 1;
+                else validAges.push(age);
+            });
+
+            const notes = [];
+            if (validAges.length > 0) {
+                const avgAge = (validAges.reduce((s, a) => s + a, 0) / validAges.length).toFixed(1).replace(/\.0$/, "");
+                const minAge = Math.min(...validAges);
+                const maxAge = Math.max(...validAges);
+                notes.push(bi(
+                    `Rata-rata usia: ${avgAge} tahun (termuda: ${minAge} thn, tertua: ${maxAge} thn; dihitung dari ${validAges.length} data tanggal lahir valid).`,
+                    `Average age: ${avgAge} years (youngest: ${minAge}, oldest: ${maxAge}; from ${validAges.length} valid birth dates).`
+                ));
+            }
+            if (missingAge > 0) {
+                notes.push(bi(
+                    `Terdapat ${missingAge} data yang belum memiliki tanggal lahir (diisi melalui menu Profil Saya masing-masing karyawan).`,
+                    `${missingAge} records have no birth date yet (updated via each employee's My Profile).`
+                ));
+            }
+            if (invalidAge > 0) {
+                notes.push(bi(
+                    `Periksa ${invalidAge} data dengan tanggal lahir melebihi tanggal hari ini.`,
+                    `Check ${invalidAge} records with future birth dates.`
+                ));
+            }
+            extraNote = notes.join(" ");
+        }
+
+        return {
+            key: meta.value,
+            title: bi(meta.id, meta.en),
+            colHeader: bi(meta.colId, meta.colEn),
+            total,
+            rows,
+            extraNote
+        };
+    }
+
+    function getManpowerExportColumns() {
+        return [
+            { key: "no", group: "Identitas & Kontak", label: "No.", defaultOn: true, compact: true, getValue: (_r, i) => String(i + 1) },
+            { key: "employee_code", group: "Identitas & Kontak", label: "Kode Pegawai", defaultOn: true, compact: true, getValue: r => r.employee_code || "—" },
+            { key: "full_name", group: "Identitas & Kontak", label: "Nama Lengkap", defaultOn: true, compact: true, getValue: r => r.full_name || "—" },
+            { key: "gender", group: "Identitas & Kontak", label: "Jenis Kelamin", defaultOn: true, compact: true, getValue: r => normalizeGender(r.gender) || "—" },
+            { key: "email", group: "Identitas & Kontak", label: "Email", defaultOn: true, compact: false, getValue: r => r.email || "—" },
+            { key: "phone", group: "Identitas & Kontak", label: "No. Telepon / WA", defaultOn: true, compact: false, getValue: r => r.phone ? String(r.phone) : "—" },
+
+            { key: "position", group: "Kepegawaian & Organisasi", label: "Jabatan", defaultOn: true, compact: true, getValue: r => r.position || "—" },
+            { key: "department", group: "Kepegawaian & Organisasi", label: "Divisi / Unit", defaultOn: true, compact: true, getValue: r => r.department || r.org_division || "—" },
+            { key: "join_date", group: "Kepegawaian & Organisasi", label: "Mulai Bergabung", defaultOn: true, compact: true, getValue: r => r.join_date ? formatDate(r.join_date) : "—" },
+            { key: "tenure", group: "Kepegawaian & Organisasi", label: "Lama Bergabung", defaultOn: true, compact: true, getValue: r => calcTenure(r.join_date) },
+            { key: "contract_type", group: "Kepegawaian & Organisasi", label: "Status Kontrak (UU)", defaultOn: true, compact: true, getValue: r => getContractLabel(r.contract_type) },
+            { key: "employment_status", group: "Kepegawaian & Organisasi", label: "Status Kepegawaian", defaultOn: true, compact: true, getValue: r => bi(EMP_STATUS_LABELS[r.employment_status]?.id || r.employment_status || "—", EMP_STATUS_LABELS[r.employment_status]?.en || r.employment_status || "—") },
+            { key: "role", group: "Kepegawaian & Organisasi", label: "Role Akun", defaultOn: false, compact: false, getValue: r => ROLE_NAMES[r.active_role || r.assigned_role] || r.assigned_role || "—" },
+
+            { key: "bpjs_tk_status", group: "Jaminan Sosial", label: "Status BPJS TK", defaultOn: true, compact: false, getValue: r => r.bpjs_tk_status === "sudah" ? "Sudah Diakomodir TKN" : "Belum Diakomodir TKN" },
+            { key: "bpjs_tk_no", group: "Jaminan Sosial", label: "No. BPJS TK", defaultOn: false, compact: false, getValue: r => r.bpjs_tk_no ? String(r.bpjs_tk_no) : "—" },
+            { key: "health_insurance_status", group: "Jaminan Sosial", label: "Jaminan Kesehatan", defaultOn: true, compact: false, getValue: r => r.health_insurance_status === "tkn" ? "Ditanggung TKN" : "Pribadi" },
+            { key: "health_insurance_no", group: "Jaminan Sosial", label: "No. BPJS Kes / Asuransi", defaultOn: false, compact: false, getValue: r => r.health_insurance_no ? String(r.health_insurance_no) : "—" },
+
+            { key: "last_education", group: "Biodata & Dokumen", label: "Pendidikan Terakhir", defaultOn: true, compact: false, getValue: r => extractLastEducation(r) },
+            { key: "education_history", group: "Biodata & Dokumen", label: "Riwayat Pendidikan Lengkap", defaultOn: false, compact: false, getValue: r => r.education_history || "—" },
+            { key: "birth_info", group: "Biodata & Dokumen", label: "Tempat / Tanggal Lahir", defaultOn: false, compact: false, getValue: r => (r.birth_place || r.birth_date) ? `${r.birth_place || "—"}, ${r.birth_date ? formatDate(r.birth_date) : "—"}` : "—" },
+            { key: "age", group: "Biodata & Dokumen", label: "Usia", defaultOn: false, compact: false, getValue: r => formatAgeLabel(r.birth_date) },
+            { key: "religion", group: "Biodata & Dokumen", label: "Agama", defaultOn: false, compact: false, getValue: r => r.religion || "—" },
+            { key: "address", group: "Biodata & Dokumen", label: "Alamat Domisili", defaultOn: false, compact: false, getValue: r => r.address || "—" },
+            { key: "docs_status", group: "Biodata & Dokumen", label: "Kelengkapan Berkas", defaultOn: false, compact: false, getValue: r => {
+                const items = [
+                    r.ktp_path ? "KTP" : null,
+                    r.kk_path ? "KK" : null,
+                    r.sim_path ? "SIM" : null,
+                    r.ijazah_path ? "Ijazah" : null
+                ].filter(Boolean);
+                return items.length ? `${items.length}/4 (${items.join(", ")})` : "0/4 (Belum Ada)";
+            }}
+        ];
+    }
+
+    async function exportManpowerPDF(rowsData, selectedCols, options, profile) {
+        if (!window.jspdf?.jsPDF) {
+            showToast(bi("Library jsPDF belum termuat.", "jsPDF library not loaded."), "error");
+            return;
+        }
+        if (!rowsData.length) {
+            showToast(bi("Tidak ada data manpower untuk diunduh.", "No manpower data to export."), "error");
+            return;
+        }
+
+        showToast(bi("Menyusun laporan PDF manpower...", "Generating manpower PDF report..."), "info");
+        const { jsPDF } = window.jspdf;
+        const { logo } = await getLogoDataUrls();
+        const orientation = options.orientation === "auto"
+            ? (selectedCols.length > 6 ? "landscape" : "portrait")
+            : options.orientation;
+
+        const pdf = new jsPDF({ orientation, unit: "mm", format: "a4" });
+        const W = pdf.internal.pageSize.getWidth();
+        const H = pdf.internal.pageSize.getHeight();
+        const marginX = 12;
+        const reportTitle = (options.title || "LAPORAN DATA MANPOWER").trim().toUpperCase();
+        const printedAt = formatDateTime(new Date().toISOString());
+        const printedBy = getDisplayName(profile);
+
+        // Header Kop Resmi Halaman 1
+        pdf.setFillColor(15, 31, 61);
+        pdf.rect(0, 0, W, 30, "F");
+        pdf.setFillColor(185, 28, 44);
+        pdf.rect(0, 30, W, 2.5, "F");
+
+        let textStartX = marginX;
+        if (logo) {
+            try {
+                const sz = await getImageNaturalSize(logo);
+                const boxW = 38, boxH = 18;
+                pdf.setFillColor(255, 255, 255);
+                pdf.roundedRect(marginX, 6, boxW, boxH, 2.2, 2.2, "F");
+                const ratio = sz.width / Math.max(1, sz.height);
+                let lw = boxW - 5, lh = lw / ratio;
+                if (lh > boxH - 4) { lh = boxH - 4; lw = lh * ratio; }
+                pdf.addImage(logo, "PNG", marginX + (boxW - lw) / 2, 6 + (boxH - lh) / 2, lw, lh, undefined, "FAST");
+                textStartX = marginX + boxW + 6;
+            } catch {}
+        }
+
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont(undefined, "bold");
+        pdf.setFontSize(13.5);
+        pdf.text(reportTitle, textStartX, 13.5, { maxWidth: W - textStartX - 72 });
+        pdf.setFont(undefined, "normal");
+        pdf.setFontSize(9);
+        pdf.setTextColor(226, 232, 240);
+        pdf.text("PT TRIMADARA KARYA NUSANTARA · Business Management System", textStartX, 20.5);
+
+        pdf.setFontSize(7.8);
+        pdf.setTextColor(203, 213, 225);
+        pdf.text(`${bi("Dicetak", "Printed")}: ${printedAt}`, W - marginX, 11.5, { align: "right" });
+        pdf.text(`${bi("Oleh", "By")}: ${printedBy}`, W - marginX, 16.5, { align: "right" });
+        pdf.text(`${bi("Cakupan", "Scope")}: ${options.scopeLabel}`, W - marginX, 21.5, { align: "right" });
+
+        // KPI Summary Cards
+        const total = rowsData.length;
+        const cAktif = rowsData.filter(r => r.employment_status === "aktif").length;
+        const cCuti = rowsData.filter(r => r.employment_status === "cuti").length;
+        const cNon = rowsData.filter(r => r.employment_status === "nonaktif" || r.employment_status === "resign").length;
+        const cL = rowsData.filter(r => normalizeGender(r.gender) === "Laki-laki").length;
+        const cP = rowsData.filter(r => normalizeGender(r.gender) === "Perempuan").length;
+
+        const cards = [
+            { lbl: "TOTAL MANPOWER", val: `${total} Orang`, sub: options.scopeLabel, color: [185, 28, 44] },
+            { lbl: "KARYAWAN AKTIF", val: `${cAktif} Orang`, sub: `${formatPct(cAktif, total)} dari total`, color: [21, 128, 61] },
+            { lbl: "CUTI / NONAKTIF / RESIGN", val: `${cCuti} / ${cNon}`, sub: `${formatPct(cCuti + cNon, total)} dari total`, color: [217, 119, 6] },
+            { lbl: "KOMPOSISI GENDER", val: `${cL} L · ${cP} P`, sub: `${total - cL - cP > 0 ? `${total - cL - cP} belum diisi` : "Data lengkap"}`, color: [29, 78, 216] }
+        ];
+        const gap = 4;
+        const cardW = (W - marginX * 2 - gap * 3) / 4;
+        const cardY = 37;
+        cards.forEach((cd, idx) => {
+            const x = marginX + idx * (cardW + gap);
+            pdf.setFillColor(244, 247, 251);
+            pdf.setDrawColor(219, 227, 238);
+            pdf.roundedRect(x, cardY, cardW, 17, 1.8, 1.8, "FD");
+            pdf.setFillColor(cd.color[0], cd.color[1], cd.color[2]);
+            pdf.rect(x, cardY, cardW, 1.6, "F");
+            pdf.setTextColor(100, 116, 139);
+            pdf.setFontSize(6.4);
+            pdf.setFont(undefined, "bold");
+            pdf.text(cd.lbl, x + 3, cardY + 5.5);
+            pdf.setTextColor(15, 23, 42);
+            pdf.setFontSize(10.5);
+            pdf.text(cd.val, x + 3, cardY + 11.2);
+            pdf.setFontSize(6.5);
+            pdf.setFont(undefined, "normal");
+            pdf.setTextColor(100, 116, 139);
+            pdf.text(cd.sub, x + 3, cardY + 14.9, { maxWidth: cardW - 6 });
+        });
+
+        // Judul Seksi Tabel Utama
+        pdf.setTextColor(15, 31, 61);
+        pdf.setFont(undefined, "bold");
+        pdf.setFontSize(9.5);
+        pdf.text(`I. DAFTAR DATA MANPOWER (${selectedCols.length} KOLOM TERPILIH)`, marginX, 60.5);
+
+        const bodyFontSize = selectedCols.length <= 6 ? 8.5 : selectedCols.length <= 10 ? 7.4 : selectedCols.length <= 14 ? 6.5 : 5.7;
+        const headFontSize = selectedCols.length <= 6 ? 8.5 : selectedCols.length <= 10 ? 7.5 : 6.4;
+
+        const drawRunningHeader = () => {
+            pdf.setFillColor(15, 31, 61);
+            pdf.rect(0, 0, W, 11, "F");
+            pdf.setFillColor(185, 28, 44);
+            pdf.rect(0, 11, W, 1.2, "F");
+            pdf.setTextColor(255, 255, 255);
+            pdf.setFontSize(7.5);
+            pdf.setFont(undefined, "bold");
+            pdf.text(`PT TRIMADARA KARYA NUSANTARA — ${reportTitle}`, marginX, 7.2);
+            pdf.setFont(undefined, "normal");
+            pdf.text(printedAt, W - marginX, 7.2, { align: "right" });
+        };
+
+        pdf.autoTable({
+            startY: 63,
+            margin: { top: 17, left: marginX, right: marginX, bottom: 14 },
+            head: [selectedCols.map(c => c.label)],
+            body: rowsData.map((r, i) => selectedCols.map(c => c.getValue(r, i))),
+            theme: "grid",
+            showHead: "everyPage",
+            headStyles: {
+                fillColor: [185, 28, 44],
+                textColor: 255,
+                fontSize: headFontSize,
+                fontStyle: "bold",
+                halign: "center",
+                valign: "middle",
+                cellPadding: 2.2
+            },
+            styles: {
+                fontSize: bodyFontSize,
+                textColor: [30, 41, 59],
+                lineColor: [226, 232, 240],
+                lineWidth: 0.2,
+                cellPadding: selectedCols.length > 12 ? 1.6 : 2.1,
+                valign: "middle",
+                overflow: "linebreak"
+            },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            columnStyles: selectedCols[0]?.key === "no" ? { 0: { halign: "center", cellWidth: 9 } } : {},
+            didDrawPage: (data) => {
+                if (data.pageNumber > 1) drawRunningHeader();
+            }
+        });
+
+        let curY = (pdf.lastAutoTable?.finalY || 65) + 10;
+
+        // Opsional: Tabel Rekap Statistik (kategori aktif / semua 10 kategori)
+        const recapKeys = options.recapMode === "all"
+            ? MANPOWER_RECAP_CATEGORIES.map(c => c.value)
+            : (options.recapMode === "active" ? [options.activeRecapKey || "employment_status"] : []);
+
+        if (recapKeys.length) {
+            if (curY > H - 45) { pdf.addPage(); drawRunningHeader(); curY = 18; }
+            pdf.setTextColor(15, 31, 61);
+            pdf.setFont(undefined, "bold");
+            pdf.setFontSize(9.5);
+            pdf.text("II. RINGKASAN REKAP STATISTIK MANPOWER", marginX, curY);
+            curY += 4;
+
+            for (const rKey of recapKeys) {
+                const rc = buildManpowerRecap(rowsData, rKey);
+                if (curY > H - 38) { pdf.addPage(); drawRunningHeader(); curY = 18; }
+                pdf.setFontSize(8.2);
+                pdf.setFont(undefined, "bold");
+                pdf.setTextColor(185, 28, 44);
+                pdf.text(rc.title, marginX, curY + 4);
+                pdf.autoTable({
+                    startY: curY + 6,
+                    margin: { top: 17, left: marginX, right: marginX, bottom: 14 },
+                    head: [[rc.colHeader, bi("Jumlah", "Count"), bi("Persentase", "Percentage")]],
+                    body: [
+                        ...rc.rows.map(rw => [rw.label, String(rw.count), rw.pct]),
+                        ["TOTAL", String(rc.total), "100%"]
+                    ],
+                    theme: "grid",
+                    headStyles: { fillColor: [15, 31, 61], textColor: 255, fontSize: 7.8, cellPadding: 2 },
+                    styles: { fontSize: 7.6, textColor: [30, 41, 59], lineColor: [226, 232, 240], cellPadding: 1.8 },
+                    columnStyles: { 1: { halign: "center", cellWidth: 26 }, 2: { halign: "center", cellWidth: 28 } },
+                    didParseCell: (data) => {
+                        if (data.section === "body" && data.row.index === rc.rows.length) {
+                            data.cell.styles.fontStyle = "bold";
+                            data.cell.styles.fillColor = [241, 245, 249];
+                        }
+                    },
+                    didDrawPage: (data) => {
+                        if (data.pageNumber > 1 && curY > 18) drawRunningHeader();
+                    }
+                });
+                curY = pdf.lastAutoTable.finalY + 5;
+                if (rc.extraNote) {
+                    pdf.setFontSize(6.8);
+                    pdf.setFont(undefined, "italic");
+                    pdf.setTextColor(100, 116, 139);
+                    const lines = pdf.splitTextToSize(rc.extraNote, W - marginX * 2);
+                    pdf.text(lines, marginX, curY);
+                    curY += lines.length * 3.4 + 3;
+                }
+            }      
+        }
+      
+        // Blok Tanda Tangan
+        if (curY > H - 36) { pdf.addPage(); drawRunningHeader(); curY = 22; }
+        curY += 6;
+        pdf.setTextColor(30, 41, 59);
+        pdf.setFontSize(8.2);
+        pdf.setFont(undefined, "normal");
+        pdf.text(`${bi("Dicetak oleh", "Prepared by")},`, marginX + 18, curY, { align: "center" });
+        pdf.text(`${bi("Mengetahui", "Acknowledged by")},`, W - marginX - 30, curY, { align: "center" });
+        pdf.setFont(undefined, "bold");
+        pdf.text(printedBy, marginX + 18, curY + 18, { align: "center" });
+        pdf.text("Direktur / Manajemen", W - marginX - 30, curY + 18, { align: "center" });
+        pdf.setFont(undefined, "normal");
+        pdf.setFontSize(7.2);
+        pdf.setTextColor(100, 116, 139);
+        pdf.text("Super Admin · PT Trimadara Karya Nusantara", marginX + 18, curY + 22, { align: "center" });
+        pdf.text("PT Trimadara Karya Nusantara", W - marginX - 30, curY + 22, { align: "center" });
+
+        // Footer Nomor Halaman
+        const totalPages = pdf.internal.getNumberOfPages();
+        for (let p = 1; p <= totalPages; p++) {
+            pdf.setPage(p);
+            pdf.setDrawColor(226, 232, 240);
+            pdf.line(marginX, H - 10, W - marginX, H - 10);
+            pdf.setFontSize(7.2);
+            pdf.setTextColor(100, 116, 139);
+            pdf.text("PT Trimadara Karya Nusantara · Dokumen Internal Perusahaan", marginX, H - 5.5);
+            pdf.text(`${bi("Halaman", "Page")} ${p} / ${totalPages}`, W - marginX, H - 5.5, { align: "right" });
+        }
+
+        pdf.save(`laporan-manpower-tkn-${todayISO()}.pdf`);
+        await logActivity("Manpower", `Mengunduh Laporan Manpower PDF (${rowsData.length} data, ${selectedCols.length} kolom)`);
+        showToast(bi("Laporan PDF Manpower berhasil diunduh.", "Manpower PDF report downloaded."), "success");
+    }
+
+    async function exportManpowerExcel(rowsData, selectedCols, options, profile) {
+        if (!window.XLSX) {
+            showToast(bi("Library Excel (SheetJS) gagal dimuat.", "Excel library failed to load."), "error");
+            return;
+        }
+        if (!rowsData.length) {
+            showToast(bi("Tidak ada data manpower untuk diunduh.", "No manpower data to export."), "error");
+            return;
+        }
+
+        const wb = window.XLSX.utils.book_new();
+        const reportTitle = (options.title || "LAPORAN DATA MANPOWER").trim().toUpperCase();
+        const printedAt = formatDateTime(new Date().toISOString());
+        const printedBy = getDisplayName(profile);
+        const lastColIdx = Math.max(0, selectedCols.length - 1);
+
+        const total = rowsData.length;
+        const cAktif = rowsData.filter(r => r.employment_status === "aktif").length;
+        const cCuti = rowsData.filter(r => r.employment_status === "cuti").length;
+        const cNon = rowsData.filter(r => r.employment_status === "nonaktif").length;
+        const cResign = rowsData.filter(r => r.employment_status === "resign").length;
+        const cL = rowsData.filter(r => normalizeGender(r.gender) === "Laki-laki").length;
+        const cP = rowsData.filter(r => normalizeGender(r.gender) === "Perempuan").length;
+
+        const sheet1Rows = [
+            ["PT TRIMADARA KARYA NUSANTARA"],
+            [reportTitle],
+            [`Dicetak: ${printedAt} | Oleh: ${printedBy} | Cakupan: ${options.scopeLabel}`],
+            [],
+            [`Total: ${total}`, `Aktif: ${cAktif}`, `Cuti: ${cCuti}`, `Nonaktif: ${cNon}`, `Resign: ${cResign}`, `Laki-laki: ${cL}`, `Perempuan: ${cP}`],
+            [],
+            selectedCols.map(c => c.label),
+            ...rowsData.map((r, i) => selectedCols.map(c => String(c.getValue(r, i) ?? "—"))),
+            [],
+            ["Dicetak oleh:", printedBy],
+            ["Mengetahui:", "Direktur / Manajemen — PT Trimadara Karya Nusantara"]
+        ];
+
+        const ws1 = window.XLSX.utils.aoa_to_sheet(sheet1Rows);
+        const headerRowIdx = 6;
+        const lastDataRowIdx = headerRowIdx + rowsData.length;
+
+        ws1["!merges"] = lastColIdx > 0 ? [
+            { s: { r: 0, c: 0 }, e: { r: 0, c: lastColIdx } },
+            { s: { r: 1, c: 0 }, e: { r: 1, c: lastColIdx } },
+            { s: { r: 2, c: 0 }, e: { r: 2, c: lastColIdx } }
+        ] : [];
+
+        ws1["!autofilter"] = {
+            ref: window.XLSX.utils.encode_range({
+                s: { r: headerRowIdx, c: 0 },
+                e: { r: lastDataRowIdx, c: lastColIdx }
+            })
+        };
+
+        ws1["!cols"] = selectedCols.map((col, ci) => {
+            let maxLen = String(col.label).length;
+            for (let ri = headerRowIdx + 1; ri <= lastDataRowIdx; ri++) {
+                maxLen = Math.max(maxLen, String(sheet1Rows[ri]?.[ci] || "").length);
+            }
+            return { wch: Math.min(48, Math.max(col.key === "no" ? 6 : 12, maxLen + 3)) };
+        });
+
+        ws1["!rows"] = [
+            { hpt: 24 }, { hpt: 20 }, { hpt: 17 }, { hpt: 8 },
+            { hpt: 19 }, { hpt: 8 }, { hpt: 22 }
+        ];
+
+        window.XLSX.utils.book_append_sheet(wb, ws1, "Data Manpower");
+
+        // Sheet 2: Rekap Statistik
+        const recapKeys = options.recapMode === "all"
+            ? MANPOWER_RECAP_CATEGORIES.map(c => c.value)
+            : (options.recapMode === "active" ? [options.activeRecapKey || "employment_status"] : []);
+
+        if (recapKeys.length) {
+            const s2 = [
+                ["PT TRIMADARA KARYA NUSANTARA — REKAP STATISTIK MANPOWER"],
+                [`Cakupan: ${options.scopeLabel} | Dicetak: ${printedAt} | Total Data: ${total}`],
+                []
+            ];
+            recapKeys.forEach(k => {
+                const rc = buildManpowerRecap(rowsData, k);
+                s2.push([rc.title]);
+                s2.push([rc.colHeader, "Jumlah", "Persentase"]);
+                rc.rows.forEach(rw => s2.push([rw.label, rw.count, rw.pct]));
+                s2.push(["TOTAL", rc.total, "100%"]);
+                if (rc.extraNote) s2.push([`Catatan: ${rc.extraNote}`]);
+                s2.push([]);
+            });
+            const ws2 = window.XLSX.utils.aoa_to_sheet(s2);
+            ws2["!merges"] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }
+            ];
+            ws2["!cols"] = [{ wch: 44 }, { wch: 14 }, { wch: 14 }];
+            window.XLSX.utils.book_append_sheet(wb, ws2, "Rekap Statistik");
+        }
+
+        window.XLSX.writeFile(wb, `laporan-manpower-tkn-${todayISO()}.xlsx`);
+        await logActivity("Manpower", `Mengunduh Laporan Manpower Excel (${rowsData.length} data, ${selectedCols.length} kolom)`);
+        showToast(bi("Laporan Excel (.xlsx) Manpower berhasil diunduh.", "Manpower Excel report downloaded."), "success");
+    }          
+
+    function openManpowerExportModal(allList, filteredList, activeRecapKey, profile) {
+        const cols = getManpowerExportColumns();
+        const groups = [...new Set(cols.map(c => c.group))];
+
+        const bodyHTML = `
+            <div class="form-grid" style="margin-bottom:14px;">
+                <div class="form-group">
+                    <label for="mpExpTitle">${bi("Judul Laporan", "Report Title")}</label>
+                    <input type="text" id="mpExpTitle" value="Laporan Data Manpower">
+                </div>
+                <div class="form-group">
+                    <label for="mpExpScope">${bi("Cakupan Data", "Data Scope")}</label>
+                    <select id="mpExpScope">
+                        <option value="all">${bi(`Semua Data Manpower (${allList.length} orang)`, `All Manpower (${allList.length} people)`)}</option>
+                        <option value="filtered">${bi(`Sesuai Filter/Pencarian Saat Ini (${filteredList.length} orang)`, `Current Filtered List (${filteredList.length} people)`)}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="mpExpRecapMode">${bi("Lampiran Tabel Rekap Statistik", "Include Recap Statistics")}</label>
+                    <select id="mpExpRecapMode">
+                        <option value="all">${bi("Sertakan Semua 10 Kategori Rekap (a–j)", "Include All 10 Recap Categories (a–j)")}</option>
+                        <option value="active">${bi("Hanya Kategori Rekap Aktif Saat Ini", "Active Recap Category Only")}</option>
+                        <option value="none">${bi("Jangan Sertakan Rekap", "Do Not Include Recap")}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="mpExpOrientation">${bi("Orientasi Halaman PDF", "PDF Page Orientation")}</label>
+                    <select id="mpExpOrientation">
+                        <option value="auto">${bi("Otomatis (Disarankan)", "Auto (Recommended)")}</option>
+                        <option value="landscape">Landscape (Mendatar)</option>
+                        <option value="portrait">Portrait (Tegak)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="export-preset-bar">
+                <strong style="font-size:13px;color:var(--text-strong);">${bi("Pilih Data / Kolom yang Akan Diunduh", "Select Columns to Export")}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="badge badge-blue" id="mpExpCountBadge">0 kolom dipilih</span>
+                    <button type="button" class="btn btn-secondary btn-xs" id="mpExpSelectAll">${bi("Pilih Semua", "Select All")}</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="mpExpPresetCompact">${bi("Ringkas", "Compact")}</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="mpExpClearAll">${bi("Kosongkan", "Clear")}</button>
+                </div>
+            </div>
+
+            <div id="mpExpColsWrap">
+                ${groups.map(grp => `
+                    <div class="export-group-block">
+                        <div class="export-group-title">${escapeHTML(grp)}</div>
+                        <div class="export-checklist-grid">
+                            ${cols.filter(c => c.group === grp).map(c => `
+                                <label class="export-check-item">
+                                    <input type="checkbox" value="${escapeHTML(c.key)}" data-mp-col ${c.defaultOn ? "checked" : ""}>
+                                    <span>${escapeHTML(c.label)}</span>
+                                </label>
+                            `).join("")}
+                        </div>
+                    </div>
+                `).join("")}
+            </div>
+        `;
+
+        const footerHTML = `
+            <button type="button" class="btn btn-secondary btn-sm" id="mpExpClose">${t("common.close")}</button>
+            <button type="button" class="btn btn-navy btn-sm" id="mpExpDoExcel">${bi("Download Excel (.xlsx)", "Download Excel (.xlsx)")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="mpExpDoPdf">${bi("Download PDF", "Download PDF")}</button>
+        `;
+
+        openModal(bi("Download Laporan Manpower (PDF / Excel)", "Export Manpower Report (PDF / Excel)"), bodyHTML, footerHTML, "lg");
+
+        const updateCount = () => {
+            const cnt = document.querySelectorAll("[data-mp-col]:checked").length;
+            const badge = document.getElementById("mpExpCountBadge");
+            if (badge) badge.textContent = bi(`${cnt} kolom dipilih`, `${cnt} columns selected`);
+        };
+        updateCount();
+
+        document.getElementById("mpExpColsWrap")?.addEventListener("change", updateCount);
+        document.getElementById("mpExpSelectAll")?.addEventListener("click", () => {
+            document.querySelectorAll("[data-mp-col]").forEach(cb => { cb.checked = true; });
+            updateCount();
+        });
+        document.getElementById("mpExpClearAll")?.addEventListener("click", () => {
+            document.querySelectorAll("[data-mp-col]").forEach(cb => { cb.checked = false; });
+            updateCount();
+        });
+        document.getElementById("mpExpPresetCompact")?.addEventListener("click", () => {
+            const compactKeys = new Set(cols.filter(c => c.compact).map(c => c.key));
+            document.querySelectorAll("[data-mp-col]").forEach(cb => { cb.checked = compactKeys.has(cb.value); });
+            updateCount();
+        });
+        document.getElementById("mpExpClose")?.addEventListener("click", closeModal);
+
+        const collectExportPayload = () => {
+            const pickedKeys = new Set(Array.from(document.querySelectorAll("[data-mp-col]:checked")).map(cb => cb.value));
+            const selectedCols = cols.filter(c => pickedKeys.has(c.key));
+            if (!selectedCols.length) {
+                showToast(bi("Pilih minimal 1 kolom data terlebih dahulu.", "Select at least 1 column first."), "error");
+                return null;
+            }
+            const scope = document.getElementById("mpExpScope")?.value || "all";
+            const rowsData = scope === "filtered" ? filteredList : allList;
+            if (!rowsData.length) {
+                showToast(bi("Tidak ada data pada cakupan yang dipilih.", "No data in selected scope."), "error");
+                return null;
+            }
+            return {
+                rowsData,
+                selectedCols,
+                options: {
+                    title: document.getElementById("mpExpTitle")?.value || "Laporan Data Manpower",
+                    scopeLabel: scope === "filtered" ? bi(`Data Terfilter (${rowsData.length} orang)`, `Filtered (${rowsData.length})`) : bi(`Seluruh Manpower (${rowsData.length} orang)`, `All Manpower (${rowsData.length})`),
+                    recapMode: document.getElementById("mpExpRecapMode")?.value || "all",
+                    orientation: document.getElementById("mpExpOrientation")?.value || "auto",
+                    activeRecapKey
+                }
+            };
+        };
+
+        document.getElementById("mpExpDoPdf")?.addEventListener("click", async () => {
+            const payload = collectExportPayload();
+            if (!payload) return;
+            closeModal();
+            await exportManpowerPDF(payload.rowsData, payload.selectedCols, payload.options, profile);
+        });
+
+        document.getElementById("mpExpDoExcel")?.addEventListener("click", async () => {
+            const payload = collectExportPayload();
+            if (!payload) return;
+            closeModal();
+            await exportManpowerExcel(payload.rowsData, payload.selectedCols, payload.options, profile);
+        });
+}
+
+    function getManpowerRecapColors(categoryKey, rows) {
+        const palette = [
+            "#b91c2c", "#0f1f3d", "#2563eb", "#16a34a", "#d97706",
+            "#7c3aed", "#0d9488", "#db2777", "#0284c7", "#4f46e5",
+            "#ea580c", "#059669"
+        ];
+        const statusColorMap = {
+            "aktif": "#16a34a",
+            "active": "#16a34a",
+            "nonaktif": "#dc2626",
+            "inactive": "#dc2626",
+            "cuti": "#d97706",
+            "on leave": "#d97706",
+            "resign": "#64748b",
+            "resigned": "#64748b"
+        };
+        const tenureColorMap = {
+            "belum dimulai": "#94a3b8",
+            "< 3 bulan": "#f59e0b",
+            "3 – < 6 bulan": "#d97706",
+            "6 – < 12 bulan": "#0284c7",
+            "1 – < 2 tahun": "#2563eb",
+            "2 – < 5 tahun": "#16a34a",
+            "≥ 5 tahun": "#0f766e",
+            "belum diisi": "#64748b"
+        };
+        const ageColorMap = {
+            "< 20 tahun": "#f59e0b",
+            "20 – 25 tahun": "#0284c7",
+            "26 – 30 tahun": "#2563eb",
+            "31 – 35 tahun": "#16a34a",
+            "36 – 40 tahun": "#0f766e",
+            "41 – 45 tahun": "#7c3aed",
+            "46 – 50 tahun": "#4f46e5",
+            "51 – 55 tahun": "#ea580c",
+            "> 55 tahun": "#dc2626",
+            "tanggal tidak valid": "#b91c2c",
+            "belum diisi": "#94a3b8"
+        };
+        const badgeColorMap = {
+            "badge-green": "#16a34a",
+            "badge-red": "#dc2626",
+            "badge-amber": "#d97706",
+            "badge-blue": "#2563eb",
+            "badge-purple": "#7c3aed",
+            "badge-gray": "#64748b"
+        };
+
+        return rows.map((row, idx) => {
+            const lbl = String(row.label || "").trim().toLowerCase();
+            if (["belum diisi", "unassigned", "not specified"].includes(lbl)) {
+                return "#94a3b8";
+            }
+            if (categoryKey === "employment_status" && statusColorMap[lbl]) {
+                return statusColorMap[lbl];
+            }
+            if (categoryKey === "gender") {
+                if (lbl === "laki-laki") return "#2563eb";
+                if (lbl === "perempuan") return "#db2777";
+                return "#94a3b8";
+            }
+            if (categoryKey === "insurance" && badgeColorMap[row.badge]) {
+                return badgeColorMap[row.badge];
+            }
+            if (categoryKey === "tenure" && tenureColorMap[lbl]) {
+                return tenureColorMap[lbl];
+            }
+            if (categoryKey === "age" && ageColorMap[lbl]) {
+                return ageColorMap[lbl];
+            }
+            return palette[idx % palette.length];
+
+        });
+    }
+
+    function shortenRecapLabel(label, maxLen = 22) {
+        const text = String(label || "").trim();
+        return text.length > maxLen ? text.slice(0, maxLen - 1) + "…" : text;
+    }
+
+    function replaceManpowerChart(prevChart, canvasId, config) {
+        if (prevChart) {
+            try { prevChart.destroy(); } catch {}
+            state.charts = state.charts.filter(c => c !== prevChart);
+        }
+        const canvas = document.getElementById(canvasId);
+        if (canvas && window.Chart && typeof window.Chart.getChart === "function") {
+            const existing = window.Chart.getChart(canvas);
+            if (existing) {
+                try { existing.destroy(); } catch {}
+                state.charts = state.charts.filter(c => c !== existing);
+            }
+        }
+        return registerChart(canvasId, config);
+    }
+
+  const PLACEMENT_MONTHS = [
+    { val: 1, id: "Januari", en: "January" },
+    { val: 2, id: "Februari", en: "February" },
+    { val: 3, id: "Maret", en: "March" },
+    { val: 4, id: "April", en: "April" },
+    { val: 5, id: "Mei", en: "May" },
+    { val: 6, id: "Juni", en: "June" },
+    { val: 7, id: "Juli", en: "July" },
+    { val: 8, id: "Agustus", en: "August" },
+    { val: 9, id: "September", en: "September" },
+    { val: 10, id: "Oktober", en: "October" },
+    { val: 11, id: "November", en: "November" },
+    { val: 12, id: "Desember", en: "December" }
+];
+
+const PLACEMENT_POSITION_OPTIONS = [
+    "Komisaris Utama",
+    "Komisaris",
+    "Direktur Utama",
+    "Direktur",
+    "Manager Operasional / Area",
+    "Supervisor (Spv) HRGA",
+    "Staf HRGA",
+    "Supervisor (Spv) Legal",
+    "Supervisor (Spv) FAT",
+    "Supervisor (Spv) Marketing",
+    "Staf Marketing",
+    "Supervisor (Spv) Produksi",
+    "Staf Produksi",
+    "Project Manager / PIC Project",
+    "Koordinator Lapangan",
+    "Tim Teknis / Operator CBT",
+    "Admin Area / Cabang",
+    "Konsultan / Trainer",
+    "Mitra / Freelance Lapangan",
+    "Magang / Intern"
+];
+
+function getPlacementRegionsData() {
+    if (Array.isArray(window.INDONESIA_REGIONS) && window.INDONESIA_REGIONS.length) {
+        return window.INDONESIA_REGIONS;
+    }
+    return [];
+}
+
+function getPlacementDaysInMonth(year, month1To12) {
+    const y = Number(year);
+    const m = Number(month1To12);
+    if (!y || !m) return 31;
+    return new Date(y, m, 0).getDate();
+}
+
+function buildPlacementIsoDate(year, month, day) {
+    const y = Number(year);
+    const m = Number(month);
+    const d = Number(day);
+    if (!y || !m || !d) return null;
+    const maxD = getPlacementDaysInMonth(y, m);
+    const safeD = Math.min(Math.max(1, d), maxD);
+    return `${y}-${String(m).padStart(2, "0")}-${String(safeD).padStart(2, "0")}`;
+}
+
+function parsePlacementIsoParts(isoStr) {
+    const raw = String(isoStr || "").trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return { year: "", month: "", day: "" };
+    }
+    const [y, m, d] = raw.split("-").map(Number);
+    if (!y || !m || !d) return { year: "", month: "", day: "" };
+    return { year: String(y), month: String(m), day: String(d) };
+}
+
+function getPlacementStatus(startDate, endDate) {
+    if (!startDate && !endDate) {
+        return { key: "none", label: bi("Belum Ditempatkan", "Not Assigned"), badge: "badge-gray" };
+    }
+    const today = todayISO();
+    if (startDate && today < startDate) {
+        return { key: "upcoming", label: bi("Akan Datang", "Upcoming"), badge: "badge-amber" };
+    }
+    if (endDate && today > endDate) {
+        return { key: "ended", label: bi("Berakhir", "Ended"), badge: "badge-gray" };
+    }
+    return { key: "active", label: bi("Sedang Berjalan", "Active"), badge: "badge-green" };
+}
+
+function calcPlacementSpanLabel(startDate, endDate) {
+    if (!startDate || !endDate) return "";
+    const s = new Date(startDate + "T00:00:00");
+    const e = new Date(endDate + "T00:00:00");
+    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return "";
+    // Hitung inklusif (+1 hari) agar mis. 1 Jan s/d 31 Des terbaca 1 Tahun
+    const endInc = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1);
+    let years = endInc.getFullYear() - s.getFullYear();
+    let months = endInc.getMonth() - s.getMonth();
+    let days = endInc.getDate() - s.getDate();
+    if (days < 0) {
+        months -= 1;
+        const prevMonthDays = new Date(endInc.getFullYear(), endInc.getMonth(), 0).getDate();
+        days += prevMonthDays;
+    }
+    if (months < 0) {
+        years -= 1;
+        months += 12;
+    }
+    const parts = [];
+    if (years > 0) parts.push(`${years} ${bi("Tahun", years === 1 ? "Year" : "Years")}`);
+    if (months > 0) parts.push(`${months} ${bi("Bulan", months === 1 ? "Month" : "Months")}`);
+    if (days > 0 && years === 0) parts.push(`${days} ${bi("Hari", days === 1 ? "Day" : "Days")}`);
+    if (!parts.length) return `1 ${bi("Hari", "Day")}`;
+    return parts.join(" ");
+}
+        
+function formatPlacementPeriod(startDate, endDate) {
+    if (!startDate && !endDate) return "—";
+    if (startDate && endDate) return `${formatDate(startDate)} s/d ${formatDate(endDate)}`;
+    if (startDate) return `${bi("Mulai", "From")} ${formatDate(startDate)}`;
+    return `${bi("Sampai", "Until")} ${formatDate(endDate)}`;
+}
+
+function buildPlacementYearOptions(selectedYear = "") {
+    const curY = new Date().getFullYear();
+    const minY = curY - 15;
+    const maxY = curY + 15;
+    let html = `<option value="">${bi("Tahun", "Year")}</option>`;
+    for (let y = maxY; y >= minY; y--) {
+        html += `<option value="${y}" ${String(selectedYear) === String(y) ? "selected" : ""}>${y}</option>`;
+    }
+    return html;
+}
+
+function buildPlacementDayOptions(year, month, selectedDay = "") {
+    const maxD = year && month ? getPlacementDaysInMonth(Number(year), Number(month)) : 31;
+    let html = `<option value="">${bi("Tgl", "Day")}</option>`;
+    for (let d = 1; d <= maxD; d++) {
+        html += `<option value="${d}" ${String(selectedDay) === String(d) ? "selected" : ""}>${String(d).padStart(2, "0")}</option>`;
+    }
+    return html;
+}
+
+function buildPlacementMonthOptions(selectedMonth = "") {
+    let html = `<option value="">${bi("Bulan", "Month")}</option>`;
+    PLACEMENT_MONTHS.forEach(m => {
+        html += `<option value="${m.val}" ${String(selectedMonth) === String(m.val) ? "selected" : ""}>${escapeHTML(bi(m.id, m.en))}</option>`;
+    });
+    return html;
+}
+  
+function buildPlacementFormSectionHTML(extraPositions = [], isReadOnly = false) {
+    const regions = getPlacementRegionsData();
+    const mergedPositions = [...new Set([
+        ...PLACEMENT_POSITION_OPTIONS,
+        ...(extraPositions || []).map(p => String(p || "").trim()).filter(Boolean)
+    ])];
+    const disabledAttr = isReadOnly ? "disabled" : "";
+
+    return `
+        <div class="form-group full-width placement-form-box" id="empPlacementBox">
+            <div class="placement-form-header">
+                <div>
+                    <label style="margin:0;font-size:13.5px;">${bi("Penempatan", "Placement")} <span class="badge badge-blue" style="margin-left:6px;font-size:10px;">${bi("Khusus Super Admin", "Super Admin Only")}</span></label>
+                    <div class="form-hint" style="margin-top:2px;">
+                        ${isReadOnly
+                            ? bi("Data penempatan hanya dapat diubah atau diperbarui oleh akun Super Admin.", "Placement data can only be updated by Super Admin.")
+                            : bi("Pilih kabupaten/kota di Indonesia, jabatan penempatan, serta tanggal mulai dan akhir penempatan.", "Select an Indonesian regency/city, placement role, start date, and end date.")}
+                    </div>
+                </div>
+                ${isReadOnly ? "" : `<button type="button" class="btn btn-secondary btn-xs" id="clearPlacementBtn">${bi("Kosongkan Penempatan", "Clear Placement")}</button>`}
+            </div>
+
+            <div class="form-grid" style="margin-top:12px;">
+                <div class="form-group">
+                    <label for="empPlacementProvince">${bi("Filter Provinsi (Bantu Pencarian)", "Filter Province (Optional)")}</label>
+                    <select id="empPlacementProvince" ${disabledAttr}>
+                        <option value="">— ${bi("Semua Provinsi (514 Kab/Kota)", "All Provinces (514 Regions)")} —</option>
+                        ${regions.map(g => `<option value="${escapeHTML(g.province)}">${escapeHTML(g.province)} (${g.items.length})</option>`).join("")}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="empPlacementSearch">${bi("Cari Nama Kab./Kota", "Search Regency/City")}</label>
+                    <input type="search" id="empPlacementSearch" placeholder="${bi("Ketik mis. Tasikmalaya, Bandung, Yogyakarta...", "Type e.g. Tasikmalaya, Bandung...")}" ${disabledAttr}>
+                </div>
+
+                <div class="form-group">
+                    <label for="empPlacementRegion">${bi("Kabupaten / Kota Penempatan", "Regency / City")}</label>
+                    <select id="empPlacementRegion" ${disabledAttr}>
+                        <option value="">— ${bi("Pilih Kabupaten / Kota", "Select Regency / City")} —</option>
+                    </select>
+                    <div class="form-hint" id="empPlacementRegionCount"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="empPlacementPositionSelect">${bi("Sebagai Apa (Jabatan Penempatan)", "Placement Position / Role")}</label>
+                    <select id="empPlacementPositionSelect" ${disabledAttr}>
+                        <option value="">— ${bi("Pilih Jabatan Penempatan", "Select Position")} —</option>
+                        ${mergedPositions.map(pos => `<option value="${escapeHTML(pos)}">${escapeHTML(pos)}</option>`).join("")}
+                        <option value="__custom__">${bi("+ Lainnya (tulis jabatan manual)", "+ Other (custom)")}</option>
+                    </select>
+                    <input type="text" id="empPlacementPositionCustom" class="hidden" placeholder="${bi("Tulis jabatan penempatan...", "Enter placement position...")}" style="margin-top:8px;" ${disabledAttr}>
+                </div>
+
+                <div class="form-group">
+                    <label>${bi("Mulai Penempatan (Tanggal / Bulan / Tahun)", "Placement Start Date")}</label>
+                    <div class="date-triple-grid">
+                        <select id="empPlacementStartDay" aria-label="Tanggal mulai penempatan" ${disabledAttr}>${buildPlacementDayOptions("", "")}</select>
+                        <select id="empPlacementStartMonth" aria-label="Bulan mulai penempatan" ${disabledAttr}>${buildPlacementMonthOptions("")}</select>
+                        <select id="empPlacementStartYear" aria-label="Tahun mulai penempatan" ${disabledAttr}>${buildPlacementYearOptions("")}</select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>${bi("Akhir Penempatan (Tanggal / Bulan / Tahun)", "Placement End Date")}</label>
+                    <div class="date-triple-grid">
+                        <select id="empPlacementEndDay" aria-label="Tanggal akhir penempatan" ${disabledAttr}>${buildPlacementDayOptions("", "")}</select>
+                        <select id="empPlacementEndMonth" aria-label="Bulan akhir penempatan" ${disabledAttr}>${buildPlacementMonthOptions("")}</select>
+                        <select id="empPlacementEndYear" aria-label="Tahun akhir penempatan" ${disabledAttr}>${buildPlacementYearOptions("")}</select>
+                    </div>
+                </div>
+            </div>
+                
+        <div class="placement-preview-bar" id="empPlacementPreview">
+                <span class="badge badge-gray">${bi("Belum Ditempatkan", "Not Assigned")}</span>
+                <span class="form-hint" style="margin:0;">${bi("Isi seluruh kolom penempatan jika karyawan memiliki penugasan wilayah.", "Fill placement fields if the employee is assigned to a region.")}</span>
+            </div>
+        </div>
+    `;
+}
+
+function populatePlacementRegionSelect(selectedRegion = "") {
+    const provEl = document.getElementById("empPlacementProvince");
+    const searchEl = document.getElementById("empPlacementSearch");
+    const selEl = document.getElementById("empPlacementRegion");
+    const cntEl = document.getElementById("empPlacementRegionCount");
+    if (!selEl) return;
+
+    const regions = getPlacementRegionsData();
+    const provFilter = provEl?.value || "";
+    const q = (searchEl?.value || "").trim().toLowerCase();
+    const currentVal = selectedRegion !== undefined && selectedRegion !== null ? String(selectedRegion) : selEl.value;
+
+    const filteredGroups = regions
+        .filter(g => !provFilter || g.province === provFilter)
+        .map(g => ({
+            province: g.province,
+            items: g.items.filter(name => !q || name.toLowerCase().includes(q) || g.province.toLowerCase().includes(q))
+        }))
+        .filter(g => g.items.length > 0);
+
+    const totalMatches = filteredGroups.reduce((sum, g) => sum + g.items.length, 0);
+
+    let html = `<option value="">— ${bi("Pilih Kabupaten / Kota", "Select Regency / City")} —</option>`;
+    filteredGroups.forEach(g => {
+        html += `<optgroup label="${escapeHTML(g.province)}">`;
+        g.items.forEach(name => {
+            html += `<option value="${escapeHTML(name)}" ${name === currentVal ? "selected" : ""}>${escapeHTML(name)}</option>`;
+        });
+        html += `</optgroup>`;
+    });
+
+    // Pertahankan nilai lama bila sedang tidak cocok filter pencarian
+    if (currentVal && !filteredGroups.some(g => g.items.includes(currentVal))) {
+        html += `<option value="${escapeHTML(currentVal)}" selected>${escapeHTML(currentVal)}</option>`;
+    }
+
+    selEl.innerHTML = html;
+    if (cntEl) {
+        if (!regions.length) {
+            cntEl.textContent = bi("File indonesia-regions.js belum termuat di index.html!", "indonesia-regions.js is not loaded in index.html!");
+        } else {
+            cntEl.textContent = bi(`Menampilkan ${totalMatches} kabupaten/kota.`, `Showing ${totalMatches} regencies/cities.`);
+        }
+    }
+}
+
+function syncPlacementDaySelect(prefix) {
+    const dEl = document.getElementById(`${prefix}Day`);
+    const mEl = document.getElementById(`${prefix}Month`);
+    const yEl = document.getElementById(`${prefix}Year`);
+    if (!dEl || !mEl || !yEl) return;
+    const prevDay = dEl.value;
+    const maxD = mEl.value && yEl.value ? getPlacementDaysInMonth(Number(yEl.value), Number(mEl.value)) : 31;
+    const safeDay = prevDay && Number(prevDay) > maxD ? String(maxD) : prevDay;
+    dEl.innerHTML = buildPlacementDayOptions(yEl.value, mEl.value, safeDay);
+}
+
+function readPlacementTripleDate(prefix) {
+    const d = document.getElementById(`${prefix}Day`)?.value || "";
+    const m = document.getElementById(`${prefix}Month`)?.value || "";
+    const y = document.getElementById(`${prefix}Year`)?.value || "";
+    if (!d && !m && !y) return { iso: null, partial: false };
+    if (!d || !m || !y) return { iso: null, partial: true };
+    return { iso: buildPlacementIsoDate(y, m, d), partial: false };
+}
+
+function setPlacementTripleDate(prefix, isoStr) {
+    const parts = parsePlacementIsoParts(isoStr);
+    const yEl = document.getElementById(`${prefix}Year`);
+    const mEl = document.getElementById(`${prefix}Month`);
+    const dEl = document.getElementById(`${prefix}Day`);
+    if (!yEl || !mEl || !dEl) return;
+    yEl.value = parts.year;
+    mEl.value = parts.month;
+    dEl.innerHTML = buildPlacementDayOptions(parts.year, parts.month, parts.day);
+}
+
+function updatePlacementPreviewUI() {
+    const box = document.getElementById("empPlacementPreview");
+    if (!box) return;
+    const region = document.getElementById("empPlacementRegion")?.value || "";
+    const posSel = document.getElementById("empPlacementPositionSelect")?.value || "";
+    const posVal = posSel === "__custom__"
+        ? (document.getElementById("empPlacementPositionCustom")?.value || "").trim()
+        : posSel;
+    const start = readPlacementTripleDate("empPlacementStart");
+    const end = readPlacementTripleDate("empPlacementEnd");
+
+    if (!region && !posVal && !start.iso && !end.iso && !start.partial && !end.partial) {
+        box.innerHTML = `
+            <span class="badge badge-gray">${bi("Belum Ditempatkan", "Not Assigned")}</span>
+            <span class="form-hint" style="margin:0;">${bi("Isi kolom penempatan bila karyawan ditugaskan ke kabupaten/kota tertentu.", "Fill placement fields if assigned to a region.")}</span>
+        `;
+        return;
+    }
+
+    if (start.iso && end.iso && end.iso < start.iso) {
+        box.innerHTML = `
+            <span class="badge badge-red">${bi("Tanggal Tidak Valid", "Invalid Dates")}</span>
+            <span class="form-hint" style="margin:0;color:var(--error);">${bi("Tanggal akhir penempatan tidak boleh lebih awal dari tanggal mulai.", "End date cannot be earlier than start date.")}</span>
+        `;
+        return;
+    }
+
+    const st = getPlacementStatus(start.iso, end.iso);
+    const span = calcPlacementSpanLabel(start.iso, end.iso);
+    const prov = region && window.REGION_TO_PROVINCE?.[region] ? ` (${window.REGION_TO_PROVINCE[region]})` : "";
+    const summaryParts = [
+        region ? `<strong>${escapeHTML(region)}${escapeHTML(prov)}</strong>` : "",
+        posVal ? escapeHTML(posVal) : "",
+        (start.iso || end.iso) ? escapeHTML(formatPlacementPeriod(start.iso, end.iso)) : "",
+        span ? `${bi("Durasi", "Duration")}: <strong>${escapeHTML(span)}</strong>` : ""
+    ].filter(Boolean);
+
+    box.innerHTML = `
+        <span class="badge ${st.badge}">${escapeHTML(st.label)}</span>
+        <span class="placement-preview-text">${summaryParts.join(" · ") || bi("Sedang dilengkapi...", "In progress...")}</span>
+    `;
+}
+  
+function initPlacementFormControls() {
+    populatePlacementRegionSelect("");
+    updatePlacementPreviewUI();
+
+    document.getElementById("empPlacementProvince")?.addEventListener("change", () => {
+        populatePlacementRegionSelect(document.getElementById("empPlacementRegion")?.value || "");
+        updatePlacementPreviewUI();
+    });
+    document.getElementById("empPlacementSearch")?.addEventListener("input", () => {
+        populatePlacementRegionSelect(document.getElementById("empPlacementRegion")?.value || "");
+    });
+    document.getElementById("empPlacementRegion")?.addEventListener("change", updatePlacementPreviewUI);
+
+    document.getElementById("empPlacementPositionSelect")?.addEventListener("change", function () {
+        const customInput = document.getElementById("empPlacementPositionCustom");
+        const isCustom = this.value === "__custom__";
+        customInput?.classList.toggle("hidden", !isCustom);
+        if (isCustom) customInput?.focus();
+        updatePlacementPreviewUI();
+    });
+    document.getElementById("empPlacementPositionCustom")?.addEventListener("input", updatePlacementPreviewUI);
+
+    ["empPlacementStart", "empPlacementEnd"].forEach(prefix => {
+        document.getElementById(`${prefix}Month`)?.addEventListener("change", () => {
+            syncPlacementDaySelect(prefix);
+            updatePlacementPreviewUI();
+        });
+        document.getElementById(`${prefix}Year`)?.addEventListener("change", () => {
+            syncPlacementDaySelect(prefix);
+            updatePlacementPreviewUI();
+        });
+        document.getElementById(`${prefix}Day`)?.addEventListener("change", updatePlacementPreviewUI);
+    });
+
+    document.getElementById("clearPlacementBtn")?.addEventListener("click", () => {
+        setPlacementFormValues(null);
+    });
+}
+
+function setPlacementFormValues(emp) {
+    const provEl = document.getElementById("empPlacementProvince");
+    const searchEl = document.getElementById("empPlacementSearch");
+    const posSel = document.getElementById("empPlacementPositionSelect");
+    const posCustom = document.getElementById("empPlacementPositionCustom");
+
+    if (searchEl) searchEl.value = "";
+    const reg = emp?.placement_region || "";
+    if (provEl) {
+        provEl.value = (reg && window.REGION_TO_PROVINCE?.[reg]) ? window.REGION_TO_PROVINCE[reg] : "";
+    }
+    populatePlacementRegionSelect(reg);
+
+    const pos = String(emp?.placement_position || "").trim();
+    if (posSel && posCustom) {
+        const hasOption = Array.from(posSel.options).some(opt => opt.value === pos && opt.value !== "__custom__");
+        if (!pos) {
+            posSel.value = "";
+            posCustom.value = "";
+            posCustom.classList.add("hidden");
+        } else if (hasOption) {
+            posSel.value = pos;
+            posCustom.value = "";
+            posCustom.classList.add("hidden");
+        } else {
+            posSel.value = "__custom__";
+            posCustom.value = pos;
+            posCustom.classList.remove("hidden");
+        }
+    }
+
+    setPlacementTripleDate("empPlacementStart", emp?.placement_start_date || "");
+    setPlacementTripleDate("empPlacementEnd", emp?.placement_end_date || "");
+    updatePlacementPreviewUI();
+}
+
+function getPlacementFormValues() {
+    const region = (document.getElementById("empPlacementRegion")?.value || "").trim() || null;
+    const posSel = document.getElementById("empPlacementPositionSelect")?.value || "";
+    const posRaw = posSel === "__custom__"
+        ? (document.getElementById("empPlacementPositionCustom")?.value || "").trim()
+        : posSel.trim();
+    const position = posRaw || null;
+
+    const start = readPlacementTripleDate("empPlacementStart");
+    const end = readPlacementTripleDate("empPlacementEnd");
+
+    if (start.partial) {
+        return { error: bi("Tanggal Mulai Penempatan belum lengkap. Pilih Tanggal, Bulan, dan Tahun secara lengkap (atau kosongkan ketiganya).", "Start date is incomplete.") };
+    }
+    if (end.partial) {
+        return { error: bi("Tanggal Akhir Penempatan belum lengkap. Pilih Tanggal, Bulan, dan Tahun secara lengkap (atau kosongkan ketiganya).", "End date is incomplete.") };
+    }
+
+    const anyFilled = Boolean(region || position || start.iso || end.iso);
+    if (anyFilled) {
+        if (!region) return { error: bi("Pilih Kabupaten/Kota penempatan terlebih dahulu.", "Please select placement regency/city.") };
+        if (!position) return { error: bi("Pilih jabatan penempatan terlebih dahulu.", "Please select placement position.") };
+        if (!start.iso) return { error: bi("Pilih Tanggal, Bulan, dan Tahun mulai penempatan.", "Please select placement start date.") };
+        if (!end.iso) return { error: bi("Pilih Tanggal, Bulan, dan Tahun akhir penempatan.", "Please select placement end date.") };
+        if (end.iso < start.iso) {
+            return { error: bi("Tanggal akhir penempatan tidak boleh lebih awal dari tanggal mulai penempatan.", "Placement end date cannot be earlier than start date.") };
+        }
+    }
+
+    return {
+        error: "",
+        payload: {
+            placement_region: region,
+            placement_position: position,
+            placement_start_date: start.iso,
+            placement_end_date: end.iso
+        }
+    };
+}
+
+function renderPlacementTableCell(emp) {
+    if (!emp?.placement_region && !emp?.placement_position && !emp?.placement_start_date && !emp?.placement_end_date) {
+        return `<span class="text-muted">—</span>`;
+    }
+    const st = getPlacementStatus(emp.placement_start_date, emp.placement_end_date);
+    return `
+        <div>
+            <strong>${escapeHTML(emp.placement_region || "—")}</strong>
+            <span class="cell-sub">${escapeHTML(emp.placement_position || "—")}</span>
+            <span class="cell-sub">${escapeHTML(formatPlacementPeriod(emp.placement_start_date, emp.placement_end_date))}</span>
+            <span class="badge ${st.badge}" style="margin-top:4px;font-size:10px;">${escapeHTML(st.label)}</span>
+        </div>
+    `;
+}
+
+function renderPlacementDetailKV(emp) {
+    const hasData = Boolean(emp?.placement_region || emp?.placement_position || emp?.placement_start_date || emp?.placement_end_date);
+    if (!hasData) {
+        return `<div class="kv-item full-width"><span>${bi("Penempatan", "Placement")}</span><strong>—</strong></div>`;
+    }
+    const st = getPlacementStatus(emp.placement_start_date, emp.placement_end_date);
+    const prov = emp.placement_region && window.REGION_TO_PROVINCE?.[emp.placement_region]
+        ? ` (${window.REGION_TO_PROVINCE[emp.placement_region]})`
+        : "";
+    const span = calcPlacementSpanLabel(emp.placement_start_date, emp.placement_end_date);
+    return `
+        <div class="kv-item full-width">
+            <span>${bi("Penempatan", "Placement")}</span>
+            <strong>${escapeHTML(emp.placement_region || "—")}${escapeHTML(prov)}</strong>
+            <div style="margin-top:4px;font-size:12.5px;color:var(--text);">
+                ${bi("Jabatan", "Role")}: <strong>${escapeHTML(emp.placement_position || "—")}</strong>
+                &nbsp;·&nbsp;
+                ${bi("Periode", "Period")}: <strong>${escapeHTML(formatPlacementPeriod(emp.placement_start_date, emp.placement_end_date))}</strong>
+                ${span ? ` (${escapeHTML(span)})` : ""}
+                &nbsp;
+                <span class="badge ${st.badge}" style="font-size:10px;">${escapeHTML(st.label)}</span>
+            </div>
+        </div>
+    `;
+}  
+  
     async function renderManpower(container, profile, token) {
         renderLoading(container, t("nav.manpower"));
         destroyCharts();
@@ -3261,12 +4723,14 @@
                     ${self ? `<div class="kv-grid">
                         <div class="kv-item"><span>${bi("Kode Pegawai", "Employee Code")}</span><strong>${escapeHTML(self.employee_code || "—")}</strong></div>
                         <div class="kv-item"><span>${bi("Nama Lengkap", "Full Name")}</span><strong>${escapeHTML(self.full_name)}</strong></div>
+                        <div class="kv-item"><span>${bi("Jenis Kelamin", "Gender")}</span><strong>${escapeHTML(normalizeGender(self.gender) || "—")}</strong></div>
                         <div class="kv-item"><span>${bi("Jabatan / Divisi", "Position / Division")}</span><strong>${escapeHTML(self.position || "—")} / ${escapeHTML(self.department || "—")}</strong></div>
                         <div class="kv-item"><span>${bi("Status Kontrak", "Contract Type")}</span><strong>${escapeHTML(getContractLabel(self.contract_type))}</strong></div>
-                        <div class="kv-item"><span>${bi("Tanggal Bergabung", "Join Date")}</span><strong>${formatDate(self.join_date)}</strong></div>
+                        <div class="kv-item"><span>${bi("Mulai Bergabung", "Join Date")}</span><strong>${formatDate(self.join_date)}</strong></div>
                         <div class="kv-item"><span>${bi("Lama Bergabung", "Tenure")}</span><strong>${escapeHTML(calcTenure(self.join_date))}</strong></div>
                         <div class="kv-item"><span>${bi("Jaminan Ketenagakerjaan", "BPJS TK")}</span><strong>${self.bpjs_tk_status === "sudah" ? bi("Sudah Diakomodir TKN", "Covered by TKN") : bi("Belum Diakomodir TKN", "Not Yet Covered")}</strong></div>
                         <div class="kv-item"><span>${bi("Jaminan Kesehatan", "Health Insurance")}</span><strong>${self.health_insurance_status === "tkn" ? bi("Ditanggung TKN", "Covered by TKN") : bi("Pribadi", "Personal")}</strong></div>
+                        ${renderPlacementDetailKV(self)}
                     </div>` : `<div class="empty-state">${bi("Data kepegawaian belum tertaut.", "Not linked yet.")}</div>`}
                 </div>`;
             return;
@@ -3280,15 +4744,19 @@
         const pctOf = n => total > 0 ? Math.round((n / total) * 100) : 0;
 
         const contractCounts = {};
-        CONTRACT_TYPES.forEach(c => contractCounts[c.value] = 0);
+        CONTRACT_TYPES.forEach(c => { contractCounts[c.value] = 0; });
         list.forEach(r => {
             const k = r.contract_type || "PKWTT";
             contractCounts[k] = (contractCounts[k] || 0) + 1;
         });
 
+        const curYear = new Date().getFullYear();
+        const selectedRecapCat = state.cache.manpowerRecapCategory || "employment_status";
+        const extraPlacementPositions = list.map(r => r.placement_position).filter(Boolean);
+      
         container.innerHTML = `
             <div class="page-heading">
-                <div><h2>${t("nav.manpower")}</h2><p>${bi("Master data karyawan, masa kerja, status kontrak UU, jaminan sosial, statistik & berkas pribadi.", "Personnel master data, tenure, statutory contract types, benefits, analytics & personal files.")}</p></div>
+                <div><h2>${t("nav.manpower")}</h2><p>${bi("Master data karyawan, masa kerja, status kontrak UU, jaminan sosial, statistik 10 kategori & ekspor laporan.", "Personnel master data, tenure, statutory contract types, benefits, 10-category analytics & report export.")}</p></div>
             </div>
             <div id="manpowerNotice" class="hidden"></div>
 
@@ -3299,32 +4767,50 @@
                 <div class="stat-card accent-blue"><span>${bi("Nonaktif / Resign", "Inactive / Resigned")}</span><strong>${cNon} / ${cResign}</strong><div class="stat-note">${pctOf(cNon + cResign)}%</div></div>
             </div>
 
-            <!-- REKAP TABEL & GRAFIK STATISTIK -->
-            <div class="charts-grid-2">
-                <div class="chart-box">
-                    <h4>${bi("Grafik Status Karyawan", "Employee Status Breakdown")}</h4>
-                    <div class="chart-canvas-wrap"><canvas id="chartEmpStatus"></canvas></div>
-                </div>
-                <div class="chart-box">
-                    <h4>${bi("Rekap Status Kepegawaian (UU)", "Employment Contract Types")}</h4>
-                    <div class="chart-canvas-wrap"><canvas id="chartEmpContract"></canvas></div>
-                </div>
-            </div>
-
+            <!-- REKAP GRAFIK & TABEL STATISTIK MANPOWER DINAMIS (10 KRITERIA) -->
             <div class="dashboard-panel">
-                <h3>${bi("Tabel Rekap Statistik Manpower", "Manpower Statistical Recap Table")}</h3>
+                <div class="section-header-row recap-header-row">
+                    <div>
+                        <h3 style="margin-bottom:4px;">
+                            ${bi("Rekap Grafik & Statistik Manpower", "Dynamic Manpower Charts & Recap")}
+                            <span class="badge badge-blue" id="empRecapTotalBadge" style="margin-left:6px;vertical-align:middle;">${total} ${bi("Orang", "People")}</span>
+                        </h3>
+                        <p class="recap-subtitle">${bi("Grafik dan tabel otomatis berubah mengikuti kategori dropdown yang dipilih.", "Charts and table update automatically based on the selected category.")}</p>
+                    </div>
+                    <div class="recap-controls">
+                        <label for="empRecapCategory">${bi("Pilih Kategori", "Select Category")}</label>
+                        <select id="empRecapCategory">
+                            ${MANPOWER_RECAP_CATEGORIES.map(c => `<option value="${escapeHTML(c.value)}" ${c.value === selectedRecapCat ? "selected" : ""}>${escapeHTML(bi(c.id, c.en))}</option>`).join("")}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 2 GRAFIK DINAMIS -->
+                <div class="charts-grid-2 recap-charts-grid">
+                    <div class="chart-box">
+                        <h4 id="chartRecapDoughnutTitle">${bi("Proporsi", "Proportion")}</h4>
+                        <div class="chart-canvas-wrap" id="chartRecapDoughnutWrap"><canvas id="chartRecapDoughnut"></canvas></div>
+                    </div>
+                    <div class="chart-box">
+                        <h4 id="chartRecapBarTitle">${bi("Grafik Jumlah", "Count Chart")}</h4>
+                        <div class="chart-canvas-wrap" id="chartRecapBarWrap"><canvas id="chartRecapBar"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- TABEL REKAP -->
                 <div class="table-wrapper">
                     <table class="data-table compact">
-                        <thead><tr><th>${bi("Status Kepegawaian", "Employment Status")}</th><th>${bi("Jumlah", "Count")}</th><th>${bi("Persentase", "Percentage")}</th></tr></thead>
-                        <tbody>
-                            <tr><td><span class="badge badge-green">${bi("Aktif", "Active")}</span></td><td><strong>${cAktif}</strong></td><td>${pctOf(cAktif)}%</td></tr>
-                            <tr><td><span class="badge badge-red">${bi("Nonaktif", "Inactive")}</span></td><td><strong>${cNon}</strong></td><td>${pctOf(cNon)}%</td></tr>
-                            <tr><td><span class="badge badge-amber">${bi("Cuti", "On Leave")}</span></td><td><strong>${cCuti}</strong></td><td>${pctOf(cCuti)}%</td></tr>
-                            <tr><td><span class="badge badge-gray">${bi("Resign", "Resigned")}</span></td><td><strong>${cResign}</strong></td><td>${pctOf(cResign)}%</td></tr>
-                            <tr style="background:var(--surface-2);"><td><strong>TOTAL</strong></td><td><strong>${total}</strong></td><td><strong>100%</strong></td></tr>
-                        </tbody>
+                        <thead>
+                            <tr>
+                                <th id="empRecapHeadLabel">${bi("Status Kepegawaian", "Employment Status")}</th>
+                                <th>${bi("Jumlah", "Count")}</th>
+                                <th>${bi("Persentase", "Percentage")}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="empRecapBody"></tbody>
                     </table>
                 </div>
+                <div id="empRecapExtraNote" class="form-hint hidden" style="margin-top:10px;"></div>
             </div>
 
             ${adminMode ? `
@@ -3336,6 +4822,13 @@
                     <div class="form-grid-3">
                         <div class="form-group"><label>${bi("Kode Pegawai", "Employee Code")}</label><input type="text" id="empCode" placeholder="TKN-005"></div>
                         <div class="form-group"><label>${bi("Nama Lengkap *", "Full Name *")}</label><input type="text" id="empName" required minlength="2"></div>
+                        <div class="form-group"><label>${bi("Jenis Kelamin *", "Gender *")}</label>
+                            <select id="empGender" required>
+                                <option value="">— ${bi("Pilih Jenis Kelamin", "Select Gender")} —</option>
+                                <option value="Laki-laki">Laki-laki</option>
+                                <option value="Perempuan">Perempuan</option>
+                            </select>
+                        </div>
                         <div class="form-group"><label>Email *</label><input type="email" id="empEmail" required></div>
                         <div class="form-group"><label>${bi("No. Telepon", "Phone")}</label><input type="text" id="empPhone"></div>
                         <div class="form-group"><label>${bi("Jabatan", "Position")}</label><input type="text" id="empPosition" placeholder="Spv FAT / Staf Produksi"></div>
@@ -3350,7 +4843,18 @@
                             </select>
                         </div>
                         <div class="form-group"><label>${bi("Status Kontrak (UU)", "Contract Type")}</label><select id="empContract">${renderContractOptions("PKWTT")}</select></div>
-                        <div class="form-group"><label>${bi("Tanggal Bergabung", "Join Date")}</label><input type="date" id="empJoinDate" value="${todayISO()}"></div>
+                        <div class="form-group">
+                            <label>${bi("Mulai Bergabung (Tgl / Bln / Thn) *", "Start Date (Day / Month / Year) *")}</label>
+                            <input type="hidden" id="empJoinDate" value="${todayISO()}">
+                            <div class="date-triple-grid">
+                                <select id="empJoinDay" aria-label="Tanggal mulai bergabung"></select>
+                                <select id="empJoinMonth" aria-label="Bulan mulai bergabung">
+                                    ${MANPOWER_MONTHS.map(m => `<option value="${m.val}">${escapeHTML(bi(m.id, m.en))}</option>`).join("")}
+                                </select>
+                                <select id="empJoinYear" aria-label="Tahun mulai bergabung"></select>
+                            </div>
+                            <div class="form-hint" id="empJoinTenurePreview"></div>
+                        </div>
                         <div class="form-group"><label>${bi("BPJS Ketenagakerjaan", "Employment Insurance")}</label>
                             <select id="empBpjsTk">
                                 <option value="belum">${bi("Belum Diakomodir TKN", "Not Yet Covered")}</option>
@@ -3365,6 +4869,7 @@
                             </select>
                         </div>
                         <div class="form-group"><label>${bi("No. BPJS Kes / Asuransi", "Health Ins. No.")}</label><input type="text" id="empHealthNo"></div>
+                        ${buildPlacementFormSectionHTML(extraPlacementPositions, !adminMode)}
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" id="saveEmpBtn">${t("common.save")}</button>
@@ -3376,7 +4881,11 @@
             <div class="dashboard-panel">
                 <div class="section-header-row">
                     <h3>${bi("Daftar Manpower", "Manpower Directory")}</h3>
-                    ${adminMode ? `<button type="button" class="btn btn-primary btn-sm" id="addEmpBtn">+ ${bi("Tambah Manpower", "Add Manpower")}</button>` : ""}
+                    ${adminMode ? `
+                    <div class="form-actions" style="margin-top:0;">
+                        <button type="button" class="btn btn-navy btn-sm" id="exportManpowerBtn">${bi("Download PDF / Excel", "Export PDF / Excel")}</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="addEmpBtn">+ ${bi("Tambah Manpower", "Add Manpower")}</button>
+                    </div>` : ""}
                 </div>
                 <div class="toolbar">
                     <input type="search" id="empSearch" placeholder="${bi("Cari nama, kode, jabatan, divisi...", "Search name, code, position...")}">
@@ -3398,6 +4907,7 @@
                             <tr>
                                 <th>${bi("Nama / Kode", "Name / Code")}</th>
                                 <th>${bi("Jabatan / Divisi", "Position / Div")}</th>
+                                <th>${bi("Penempatan", "Placement")}</th>
                                 <th>${bi("Bergabung / Masa Kerja", "Join / Tenure")}</th>
                                 <th>${bi("Kontrak (UU)", "Contract")}</th>
                                 <th>${bi("Jaminan", "Insurance")}</th>
@@ -3411,47 +4921,212 @@
             </div>
         `;
 
-        // Render charts
-        registerChart("chartEmpStatus", {
-            type: "doughnut",
-            data: {
-                labels: [bi("Aktif", "Active"), bi("Nonaktif", "Inactive"), bi("Cuti", "On Leave"), bi("Resign", "Resigned")],
-                datasets: [{ data: [cAktif, cNon, cCuti, cResign], backgroundColor: ["#16a34a", "#dc2626", "#d97706", "#64748b"], borderWidth: 0 }]
-            },
-            options: { plugins: { legend: { position: "bottom" } } }
-        });
-        const contractEntries = Object.entries(contractCounts).filter(([, v]) => v > 0);
-        registerChart("chartEmpContract", {
-            type: "bar",
-            data: {
-                labels: contractEntries.length ? contractEntries.map(([k]) => k) : ["PKWTT"],
-                datasets: [{ label: bi("Jumlah", "Count"), data: contractEntries.length ? contractEntries.map(([, v]) => v) : [0], backgroundColor: "#b91c2c", borderRadius: 6 }]
-            },
-            options: { scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }, plugins: { legend: { display: false } } }
-        });
+        // Render Grafik & Tabel Rekap Statistik 10 Kategori secara Dinamis
+        let recapDoughnutChart = null;
+        let recapBarChart = null;
+        const recapSelect = document.getElementById("empRecapCategory");
 
-        const tbody = document.getElementById("empTableBody");
-        function drawRows() {
+        function drawRecapAndCharts() {
+            const cat = recapSelect?.value || "employment_status";
+            state.cache.manpowerRecapCategory = cat;
+            const recap = buildManpowerRecap(list, cat);
+
+            const isDark = state.theme === "dark";
+            const textColor = isDark ? "#cbd5e1" : "#334155";
+            const unitLabel = bi("orang", "people");
+
+            // Update judul grafik, badge & header tabel
+            const badgeEl = document.getElementById("empRecapTotalBadge");
+            const doughnutTitleEl = document.getElementById("chartRecapDoughnutTitle");
+            const barTitleEl = document.getElementById("chartRecapBarTitle");
+            const headEl = document.getElementById("empRecapHeadLabel");
+            const bodyEl = document.getElementById("empRecapBody");
+            const noteEl = document.getElementById("empRecapExtraNote");
+
+            if (badgeEl) badgeEl.textContent = `${recap.total} ${bi("Orang", "People")}`;
+            if (doughnutTitleEl) doughnutTitleEl.textContent = `${bi("Proporsi", "Proportion")} — ${recap.colHeader}`;
+            if (barTitleEl) barTitleEl.textContent = `${bi("Grafik Jumlah", "Count Chart")} — ${recap.colHeader}`;
+            if (headEl) headEl.textContent = recap.colHeader;
+
+            // Siapkan data Grafik Doughnut (hanya nilai > 0 agar legenda rapi)
+            const nonZeroRows = recap.rows.filter(r => r.count > 0);
+            const hasNonZero = nonZeroRows.length > 0;
+            const pieRows = hasNonZero ? nonZeroRows : [];
+            const pieColors = hasNonZero
+                ? getManpowerRecapColors(cat, pieRows)
+                : [isDark ? "#334155" : "#e2e8f0"];
+
+            const doughnutWrap = document.getElementById("chartRecapDoughnutWrap");
+            if (doughnutWrap) {
+                doughnutWrap.style.height = pieRows.length > 6
+                    ? `${Math.min(420, 250 + (pieRows.length - 6) * 20)}px`
+                    : "";
+            }
+
+            recapDoughnutChart = replaceManpowerChart(recapDoughnutChart, "chartRecapDoughnut", {
+                type: "doughnut",
+                data: {
+                    labels: hasNonZero ? pieRows.map(r => r.label) : [bi("Belum ada data", "No data")],
+                    datasets: [{
+                        data: hasNonZero ? pieRows.map(r => r.count) : [1],
+                        backgroundColor: pieColors,
+                        borderWidth: hasNonZero && pieRows.length > 1 ? 2 : 0,
+                        borderColor: isDark ? "#11192c" : "#ffffff"
+                    }]
+                },
+                options: {
+                    cutout: "58%",
+                    plugins: {
+                        legend: {
+                            position: "bottom",
+                            labels: {
+                                color: textColor,
+                                boxWidth: 11,
+                                padding: 10,
+                                font: { family: "Plus Jakarta Sans, Arial", size: 11 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctxItem => {
+                                    if (!hasNonZero) return ` ${bi("0 orang (0%)", "0 people (0%)")}`;
+                                    const row = pieRows[ctxItem.dataIndex];
+                                    return ` ${row.label}: ${row.count} ${unitLabel} (${row.pct})`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Siapkan data Grafik Batang (otomatis horizontal jika item banyak / label panjang)
+            const filterZeroOnBar = ["contract_type", "education", "position", "department"].includes(cat);
+            const barRows = (filterZeroOnBar && hasNonZero) ? nonZeroRows : recap.rows;
+            const barColors = getManpowerRecapColors(cat, barRows);
+            const isHorizontal = barRows.length > 5 || barRows.some(r => String(r.label || "").length > 16);
+            const maxVal = Math.max(0, ...barRows.map(r => r.count));
+
+            const barWrap = document.getElementById("chartRecapBarWrap");
+            if (barWrap) {
+                barWrap.style.height = isHorizontal ? `${Math.max(250, barRows.length * 36 + 52)}px` : "";
+            }
+
+            const valueAxis = {
+                beginAtZero: true,
+                suggestedMax: maxVal === 0 ? 1 : maxVal + (maxVal <= 5 ? 1 : 0),
+                ticks: { precision: 0 }
+            };
+            const categoryAxis = {
+                ticks: { autoSkip: false },
+                grid: { display: false }
+            };
+
+            recapBarChart = replaceManpowerChart(recapBarChart, "chartRecapBar", {
+                type: "bar",
+                data: {
+                    labels: barRows.map(r => shortenRecapLabel(r.label, isHorizontal ? 26 : 18)),
+                    datasets: [{
+                        label: bi("Jumlah", "Count"),
+                        data: barRows.map(r => r.count),
+                        backgroundColor: barColors,
+                        borderRadius: 6,
+                        maxBarThickness: 38
+                    }]
+                },
+                options: {
+                    indexAxis: isHorizontal ? "y" : "x",
+                    scales: isHorizontal
+                        ? { x: valueAxis, y: categoryAxis }
+                        : { x: categoryAxis, y: valueAxis },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: items => {
+                                    const idx = items?.[0]?.dataIndex ?? 0;
+                                    return barRows[idx]?.label || "";
+                                },
+                                label: ctxItem => {
+                                    const row = barRows[ctxItem.dataIndex];
+                                    return ` ${bi("Jumlah", "Count")}: ${row.count} ${unitLabel} (${row.pct})`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Update tabel rekap
+            if (bodyEl) {
+                bodyEl.innerHTML = [
+                    ...recap.rows.map(rw => `
+                        <tr>
+                            <td><span class="badge ${rw.badge}">${escapeHTML(rw.label)}</span></td>
+                            <td><strong>${rw.count}</strong></td>
+                            <td style="min-width:130px;">
+                                <div class="recap-pct-wrap">
+                                    <div class="progress-track" style="flex:1;height:7px;">
+                                        <div class="progress-fill crimson" style="width:${recap.total > 0 ? Math.min(100, (rw.count / recap.total) * 100) : 0}%;"></div>
+                                    </div>
+                                    <span>${escapeHTML(rw.pct)}</span>
+                                </div>
+                            </td>
+                        </tr>`),
+                    `<tr style="background:var(--surface-2);"><td><strong>TOTAL</strong></td><td><strong>${recap.total}</strong></td><td><strong>100%</strong></td></tr>`
+                ].join("");
+            }
+            if (noteEl) {
+                if (recap.extraNote) {
+                    noteEl.textContent = recap.extraNote;
+                    noteEl.classList.remove("hidden");
+                } else {
+                    noteEl.textContent = "";
+                    noteEl.classList.add("hidden");
+                }
+            }
+        }
+
+        drawRecapAndCharts();
+        recapSelect?.addEventListener("change", drawRecapAndCharts);
+
+        // Filter & Daftar Manpower
+        function getFilteredManpower() {
             const q = (document.getElementById("empSearch")?.value || "").toLowerCase().trim();
             const fs = document.getElementById("empFilterStatus")?.value || "";
             const fc = document.getElementById("empFilterContract")?.value || "";
-            const filtered = list.filter(r => {
+            return list.filter(r => {
                 if (fs && r.employment_status !== fs) return false;
                 if (fc && (r.contract_type || "PKWTT") !== fc) return false;
                 if (!q) return true;
-                return [r.full_name, r.employee_code, r.email, r.position, r.department].some(v => String(v || "").toLowerCase().includes(q));
+                return [
+                    r.full_name,
+                    r.employee_code,
+                    r.email,
+                    r.position,
+                    r.department,
+                    r.gender,
+                    r.placement_region,
+                    r.placement_position
+                ].some(v => String(v || "").toLowerCase().includes(q));
             });
+        }
+
+        const tbody = document.getElementById("empTableBody");
+        function drawRows() {
+            const filtered = getFilteredManpower();
             if (!filtered.length) {
-                tbody.innerHTML = `<tr><td colspan="7" class="empty-state">${bi("Tidak ada data yang cocok.", "No matching records.")}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${bi("Tidak ada data yang cocok.", "No matching records.")}</td></tr>`;
                 return;
             }
             tbody.innerHTML = filtered.map(r => {
                 const st = EMP_STATUS_LABELS[r.employment_status] || { id: r.employment_status, en: r.employment_status, badge: "badge-gray" };
                 const tkOk = r.bpjs_tk_status === "sudah";
                 const hlOk = r.health_insurance_status === "tkn";
+                const gLabel = normalizeGender(r.gender);
                 return `<tr>
-                    <td><strong>${escapeHTML(r.full_name)}</strong><span class="cell-sub">${escapeHTML(r.employee_code || "—")} · ${escapeHTML(r.email)}</span></td>
+                    <td><strong>${escapeHTML(r.full_name)}</strong>${gLabel ? ` <span class="badge badge-gray" style="font-size:9.5px;padding:1px 6px;">${gLabel === "Laki-laki" ? "L" : "P"}</span>` : ""}<span class="cell-sub">${escapeHTML(r.employee_code || "—")} · ${escapeHTML(r.email)}</span></td>
                     <td>${escapeHTML(r.position || "—")}<span class="cell-sub">${escapeHTML(r.department || "—")}</span></td>
+                    <td>${renderPlacementTableCell(r)}</td>
                     <td>${formatDate(r.join_date)}<span class="cell-sub">${escapeHTML(calcTenure(r.join_date))}</span></td>
                     <td><span class="badge badge-purple">${escapeHTML(r.contract_type || "PKWTT")}</span></td>
                     <td>
@@ -3493,6 +5168,68 @@
         });
 
         if (!adminMode) return;
+
+        // Tombol Download Laporan PDF/Excel dengan Ceklis Kolom
+        document.getElementById("exportManpowerBtn")?.addEventListener("click", () => {
+            openManpowerExportModal(list, getFilteredManpower(), recapSelect?.value || "employment_status", profile);
+        });
+
+        // Kontrol Pemilih Tanggal / Bulan / Tahun "Mulai Bergabung"
+        const joinDaySel = document.getElementById("empJoinDay");
+        const joinMonthSel = document.getElementById("empJoinMonth");
+        const joinYearSel = document.getElementById("empJoinYear");
+        const joinHidden = document.getElementById("empJoinDate");
+        const joinPreview = document.getElementById("empJoinTenurePreview");
+
+        function fillYearOptions(extraYear = null) {
+            if (!joinYearSel) return;
+            const minYear = Math.min(1990, extraYear ? Number(extraYear) : 1990);
+            const maxYear = Math.max(curYear + 2, extraYear ? Number(extraYear) : curYear + 2);
+            const opts = [];
+            for (let y = maxYear; y >= minYear; y--) {
+                opts.push(`<option value="${y}">${y}</option>`);
+            }
+            joinYearSel.innerHTML = opts.join("");
+        }
+
+        function refreshDayOptions(preferredDay = null) {
+            if (!joinDaySel || !joinMonthSel || !joinYearSel) return;
+            const y = Number(joinYearSel.value || curYear);
+            const m = Number(joinMonthSel.value || 1);
+            const maxD = getDaysInMonth(y, m);
+            const curD = Math.min(Math.max(1, Number(preferredDay ?? joinDaySel.value ?? 1)), maxD);
+            const opts = [];
+            for (let d = 1; d <= maxD; d++) {
+                opts.push(`<option value="${d}">${String(d).padStart(2, "0")}</option>`);
+            }
+            joinDaySel.innerHTML = opts.join("");
+            joinDaySel.value = String(curD);
+        }
+
+        function syncJoinHiddenAndPreview() {
+            if (!joinHidden || !joinYearSel || !joinMonthSel || !joinDaySel) return;
+            const iso = buildIsoFromParts(joinYearSel.value, joinMonthSel.value, joinDaySel.value);
+            joinHidden.value = iso;
+            if (joinPreview) {
+                joinPreview.textContent = bi(`Masa kerja saat ini: ${calcTenure(iso)}`, `Current tenure: ${calcTenure(iso)}`);
+            }
+        }
+
+        function setJoinDateUI(isoStr) {
+            const parts = parseIsoDateParts(isoStr);
+            fillYearOptions(parts.year);
+            if (joinYearSel) joinYearSel.value = String(parts.year);
+            if (joinMonthSel) joinMonthSel.value = String(parts.month);
+            refreshDayOptions(parts.day);
+            syncJoinHiddenAndPreview();
+        }
+
+        joinYearSel?.addEventListener("change", () => { refreshDayOptions(); syncJoinHiddenAndPreview(); });
+        joinMonthSel?.addEventListener("change", () => { refreshDayOptions(); syncJoinHiddenAndPreview(); });
+        joinDaySel?.addEventListener("change", syncJoinHiddenAndPreview);
+        setJoinDateUI(todayISO());
+        initPlacementFormControls();
+
         const formPanel = document.getElementById("empFormPanel");
         const form = document.getElementById("empForm");
         function openEmpForm(emp = null) {
@@ -3503,6 +5240,7 @@
             document.getElementById("empUserId").value = emp?.user_id || "";
             document.getElementById("empCode").value = emp?.employee_code || "";
             document.getElementById("empName").value = emp?.full_name || "";
+            document.getElementById("empGender").value = normalizeGender(emp?.gender);
             document.getElementById("empEmail").value = emp?.email || "";
             document.getElementById("empEmail").disabled = Boolean(emp?.user_id);
             document.getElementById("empPhone").value = emp?.phone || "";
@@ -3513,24 +5251,48 @@
             document.getElementById("empStatus").value = emp?.employment_status || "aktif";
             document.getElementById("empStatus").disabled = isSelf;
             document.getElementById("empContract").value = emp?.contract_type || "PKWTT";
-            document.getElementById("empJoinDate").value = emp?.join_date || todayISO();
+            setJoinDateUI(emp?.join_date || todayISO());
             document.getElementById("empBpjsTk").value = emp?.bpjs_tk_status || "belum";
             document.getElementById("empBpjsTkNo").value = emp?.bpjs_tk_no || "";
             document.getElementById("empHealth").value = emp?.health_insurance_status || "pribadi";
             document.getElementById("empHealthNo").value = emp?.health_insurance_no || "";
+            setPlacementFormValues(emp);
             formPanel.classList.remove("hidden");
             formPanel.scrollIntoView({ behavior: "smooth" });
         }
         document.getElementById("addEmpBtn")?.addEventListener("click", () => openEmpForm(null));
-        document.getElementById("cancelEmpBtn")?.addEventListener("click", () => formPanel.classList.add("hidden"));
+        document.getElementById("cancelEmpBtn")?.addEventListener("click", () => {
+            formPanel.classList.add("hidden");
+            setPlacementFormValues(null);
+        });
 
         form.addEventListener("submit", async e => {
             e.preventDefault();
             showNotice("manpowerNotice", "");
+            syncJoinHiddenAndPreview();
+
+            const genderVal = document.getElementById("empGender").value;
+            if (!["Laki-laki", "Perempuan"].includes(genderVal)) {
+                showNotice("manpowerNotice", bi("Silakan pilih Jenis Kelamin (Laki-laki atau Perempuan).", "Please select Gender."), "error");
+                return;
+            }
+
+            let placementPayload = {};
+            if (isSuperAdmin(profile.role)) {
+                const placementRes = getPlacementFormValues();
+                if (placementRes.error) {
+                    showNotice("manpowerNotice", placementRes.error, "error");
+                    document.getElementById("empPlacementBox")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    return;
+                }
+                placementPayload = placementRes.payload;
+            }
+
             const id = document.getElementById("empId").value;
             const payload = {
                 employee_code: document.getElementById("empCode").value.trim().toUpperCase() || null,
                 full_name: document.getElementById("empName").value.trim(),
+                gender: genderVal,
                 phone: document.getElementById("empPhone").value.trim() || null,
                 position: document.getElementById("empPosition").value.trim() || null,
                 department: document.getElementById("empDepartment").value.trim() || null,
@@ -3539,7 +5301,8 @@
                 bpjs_tk_status: document.getElementById("empBpjsTk").value,
                 bpjs_tk_no: document.getElementById("empBpjsTkNo").value.trim() || null,
                 health_insurance_status: document.getElementById("empHealth").value,
-                health_insurance_no: document.getElementById("empHealthNo").value.trim() || null
+                health_insurance_no: document.getElementById("empHealthNo").value.trim() || null,
+                ...placementPayload
             };
             if (!id || !document.getElementById("empEmail").disabled) {
                 payload.email = document.getElementById("empEmail").value.trim().toLowerCase();
@@ -3558,7 +5321,8 @@
             await renderManpower(container, profile, token);
             showNotice("manpowerNotice", bi("Data manpower berhasil disimpan.", "Employee data saved."), "success");
         });
-    }
+    }        
+            
 
 
     /* ==================================

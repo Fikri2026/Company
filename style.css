@@ -3158,3 +3158,237 @@ img {
         padding: 14px;
     }
 }
+
+/* =====================================================
+   MANPOWER: RECAP 9 KATEGORI, MULAI BERGABUNG & EKSPOR
+===================================================== */
+
+.recap-header-row {
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.recap-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.recap-controls label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.recap-controls select {
+    height: 36px;
+    padding: 0 10px;
+    min-width: 250px;
+    max-width: 100%;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--input-bg);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.recap-pct-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.recap-pct-wrap span {
+    font-size: 11.5px;
+    font-weight: 700;
+    min-width: 38px;
+    text-align: right;
+    color: var(--text-strong);
+}
+
+.date-triple-grid {
+    display: grid;
+    grid-template-columns: 0.72fr 1.28fr 0.92fr;
+    gap: 6px;
+}
+
+.date-triple-grid select {
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 12.5px;
+}
+
+.export-preset-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+}
+
+.export-group-block {
+    margin-bottom: 14px;
+}
+
+.export-group-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--red);
+    margin-bottom: 8px;
+}
+
+.export-checklist-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 8px;
+}
+
+.export-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.export-check-item:hover {
+    border-color: var(--red);
+    background: var(--surface-hover);
+}
+
+.export-check-item input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--red);
+    flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+    .recap-controls {
+        width: 100%;
+    }
+    .recap-controls select {
+        width: 100%;
+        min-width: 0;
+    }
+    .date-triple-grid {
+        grid-template-columns: 0.8fr 1.35fr 0.95fr;
+    }
+    .export-checklist-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 420px) {
+    .export-checklist-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Rekap Grafik Dinamis - Management Manpower */
+.recap-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.recap-charts-grid {
+    margin: 14px 0 18px;
+}
+
+.recap-charts-grid .chart-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+}
+
+.recap-charts-grid .chart-canvas-wrap {
+    min-height: 250px;
+}
+
+@media (max-width: 768px) {
+    .recap-header-row {
+        align-items: stretch;
+    }
+    .recap-controls {
+        width: 100%;
+    }
+    .recap-controls select {
+        width: 100%;
+    }
+}
+
+/* =====================================================
+   14. FITUR PENEMPATAN — MANAGEMENT MANPOWER
+===================================================== */
+
+.placement-form-box {
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-left: 4px solid var(--red);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    margin-top: 4px;
+}
+
+.placement-form-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed var(--border);
+}
+
+.placement-preview-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.placement-preview-text {
+    color: var(--text);
+    line-height: 1.5;
+}
+
+.placement-preview-text strong {
+    color: var(--text-strong);
+}
+
+@media (max-width: 720px) {
+    .placement-form-box {
+        padding: 13px;
+    }
+    .placement-form-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .placement-form-header .btn {
+        align-self: flex-start;
+    }
+}
