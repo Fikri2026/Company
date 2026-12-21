@@ -1976,6 +1976,7 @@ img {
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 0;
 }
 
 .org-level-box {
@@ -2058,14 +2059,15 @@ img {
 
 .org-v-line {
     width: 2px;
-    height: 26px;
-    background: #94a3b8;
+    height: 22px;
+    background: #64748b;
     margin: 0 auto;
+    flex-shrink: 0;
 }
 
 .org-divisions-row {
     display: grid;
-    grid-template-columns: 1.25fr 1fr;
+    grid-template-columns: calc(60% - 14.4px) calc(40% - 9.6px);
     gap: 24px;
     width: 100%;
     position: relative;
@@ -2076,10 +2078,12 @@ img {
     content: "";
     position: absolute;
     top: 0;
-    left: 24%;
-    right: 22%;
+    left: calc(30% - 8.2px);
+    right: calc(20% - 5.8px);
+    width: auto;
     height: 2px;
     background: #94a3b8;
+    transform: none;
 }
 
 .org-division-card {
