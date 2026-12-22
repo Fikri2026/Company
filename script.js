@@ -905,6 +905,9 @@
                 org_unit: e.org_unit || "",
                 gender: e.gender || p.gender || "",
                 last_education: p.last_education || e.last_education || "",
+                education_grad_year: p.education_grad_year || "",
+                education_major: p.education_major || "",
+                education_institution: p.education_institution || "",
                 join_date: e.join_date || r.join_date || "",
                 placement_region: e.placement_region || "",
                 placement_position: e.placement_position || "",
@@ -3186,14 +3189,22 @@
     ================================== */
 
     async function showEmployeeDetailModal(emp) {
+        const employeeId = emp.employee_id || null;
+        const userId = emp.user_id || null;
+        const adminMode = isSuperAdmin(state.currentProfile?.role);
+
         const avatarSigned = emp.avatar_url ? await getSignedUrl("employee-docs", emp.avatar_url) : null;
         const docs = [
-            { label: "KTP", path: emp.ktp_path },
+            { label: "KTP (Kartu Tanda Penduduk)", path: emp.ktp_path },
             { label: "KK", path: emp.kk_path },
-            { label: "SIM", path: emp.sim_path },
+            { label: "SIM (Surat Izin Mengemudi)", path: emp.sim_path },
             { label: bi("Ijazah Terakhir", "Latest Diploma"), path: emp.ijazah_path }
         ];
-        const docsSigned = await Promise.all(docs.map(async d => Object.assign({}, d, { url: d.path ? await getSignedUrl("employee-docs", d.path) : null })));
+        const docsSigned = await Promise.all(
+            docs.map(async d => Object.assign({}, d, {
+                url: d.path ? await getSignedUrl("employee-docs", d.path) : null
+            }))
+        );
 
         const bpjsBadge = emp.bpjs_tk_status === "sudah"
             ? `<span class="badge badge-green">${bi("Sudah Diakomodir TKN", "Covered by TKN")}</span>`
@@ -3201,6 +3212,23 @@
         const healthBadge = emp.health_insurance_status === "tkn"
             ? `<span class="badge badge-green">${bi("Ditanggung TKN", "Covered by TKN")}</span>`
             : `<span class="badge badge-amber">${bi("Pribadi", "Personal")}</span>`;
+
+        // Format Pendidikan Terakhir Terstruktur (fallback ke education_history untuk data lama)
+        const hasStructuredEdu = Boolean(
+            emp.last_education || emp.education_grad_year || emp.education_major || emp.education_institution
+        );
+        const instLabel = typeof getEducationInstitutionLabel === "function"
+            ? getEducationInstitutionLabel(emp.last_education)
+            : bi("Sekolah / Perguruan Tinggi", "Institution");
+        const eduLines = [];
+        if (emp.last_education) eduLines.push(`${bi("Jenjang", "Level")}: <strong>${escapeHTML(emp.last_education)}</strong>`);
+        if (emp.education_grad_year) eduLines.push(`${bi("Tahun Lulus", "Graduation Year")}: <strong>${escapeHTML(emp.education_grad_year)}</strong>`);
+        if (emp.education_major) eduLines.push(`${bi("Jurusan / Program Studi", "Major")}: <strong>${escapeHTML(emp.education_major)}</strong>`);
+        if (emp.education_institution) eduLines.push(`${escapeHTML(instLabel)}: <strong>${escapeHTML(emp.education_institution)}</strong>`);
+
+        const eduDisplayHTML = hasStructuredEdu
+            ? `<div style="line-height:1.65;">${eduLines.join("<br>")}</div>`
+            : (emp.education_history ? `<p>${nl2brEscaped(emp.education_history)}</p>` : "<p>—</p>");
 
         const html = `
             <div class="profile-hero">
@@ -3217,6 +3245,7 @@
                     </div>
                 </div>
             </div>
+
             <div class="kv-grid" style="margin-bottom:18px;">
                 <div class="kv-item"><span>Email</span><strong>${escapeHTML(emp.email || "—")}</strong></div>
                 <div class="kv-item"><span>${bi("Telepon", "Phone")}</span><strong>${escapeHTML(emp.phone || "—")}</strong></div>
@@ -3226,11 +3255,22 @@
                 <div class="kv-item"><span>${bi("Agama", "Religion")}</span><strong>${escapeHTML(emp.religion || "—")}</strong></div>
                 <div class="kv-item"><span>${bi("Jenis Kelamin", "Gender")}</span><strong>${escapeHTML(normalizeGender(emp.gender) || "—")}</strong></div>
                 <div class="kv-item full-width"><span>${bi("Alamat Domisili", "Address")}</span><p>${emp.address ? nl2brEscaped(emp.address) : "—"}</p></div>
-                <div class="kv-item full-width"><span>${bi("Riwayat Pendidikan", "Education")}</span><p>${emp.education_history ? nl2brEscaped(emp.education_history) : "—"}</p></div>
+                <div class="kv-item full-width"><span>${bi("Pendidikan Terakhir", "Latest Education")}</span>${eduDisplayHTML}</div>
                 <div class="kv-item"><span>${bi("Jaminan Ketenagakerjaan (BPJS TK)", "Employment Social Security")}</span><div>${bpjsBadge} ${emp.bpjs_tk_no ? `<span class="cell-sub">${escapeHTML(emp.bpjs_tk_no)}</span>` : ""}</div></div>
                 <div class="kv-item"><span>${bi("Jaminan Kesehatan", "Health Insurance")}</span><div>${healthBadge} ${emp.health_insurance_no ? `<span class="cell-sub">${escapeHTML(emp.health_insurance_no)}</span>` : ""}</div></div>
                 ${renderPlacementDetailKV(emp)}
             </div>
+
+            <div style="margin-bottom:18px;">
+                <h4 style="margin-bottom:10px;color:var(--text-strong);">${bi("Riwayat Penempatan", "Placement History")}</h4>
+                <div id="empDetailPlacementWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
+            </div>
+
+            <div style="margin-bottom:18px;">
+                <h4 style="margin-bottom:10px;color:var(--text-strong);">${bi("Pengalaman Kerja", "Work Experience")}</h4>
+                <div id="empDetailWorkExpWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
+            </div>
+
             <h4 style="margin-bottom:10px;color:var(--text-strong);">${bi("Berkas Lampiran Pribadi", "Personal Documents")}</h4>
             <div class="docs-grid">
                 ${docsSigned.map(d => {
@@ -3243,8 +3283,73 @@
                 }).join("")}
             </div>
         `;
-        openModal(bi("Detail Profil & Berkas Karyawan", "Employee Profile & Documents"), html, `<button type="button" class="btn btn-secondary btn-sm" id="closeEmpModal">${t("common.close")}</button>`, "lg");
+
+        openModal(
+            bi("Detail Profil & Berkas Karyawan", "Employee Profile & Documents"),
+            html,
+            `<button type="button" class="btn btn-secondary btn-sm" id="closeEmpModal">${t("common.close")}</button>`,
+            "lg"
+        );
         document.getElementById("closeEmpModal")?.addEventListener("click", closeModal);
+
+        // Muat blok Riwayat Penempatan & Pengalaman Kerja secara paralel setelah modal terbuka
+        const placementWrap = document.getElementById("empDetailPlacementWrap");
+        const workExpWrap = document.getElementById("empDetailWorkExpWrap");
+
+        const loadPlacement = async () => {
+            if (!placementWrap) return;
+            if (!employeeId) {
+                placementWrap.innerHTML = `<div class="empty-state" style="padding:12px;">${bi("Data penempatan belum tertaut ke ID manpower.", "Placement record not linked to a manpower ID.")}</div>`;
+                return;
+            }
+            if (typeof renderPlacementHistoryBlock !== "function") {
+                placementWrap.innerHTML = `<div class="inline-notice info">${bi("Helper riwayat penempatan (Bagian 3B) belum dipasang di script.js.", "Placement history helper (Step 3B) is not installed yet.")}</div>`;
+                return;
+            }
+            try {
+                await renderPlacementHistoryBlock(placementWrap, {
+                    employeeId,
+                    employeeName: emp.full_name || "",
+                    allowManage: adminMode,
+                    onChanged: async () => {
+                        try {
+                            const latestList = await fetchMergedManpower();
+                            const updatedEmp = latestList.find(x => x.employee_id === employeeId) || emp;
+                            if (state.currentPage === "manpower") openPage("manpower");
+                            await showEmployeeDetailModal(updatedEmp);
+                        } catch {
+                            await showEmployeeDetailModal(emp);
+                        }
+                    }
+                });
+            } catch (err) {
+                placementWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat riwayat penempatan.", "Failed to load placement history."))}</div>`;
+            }
+        };
+
+        const loadWorkExp = async () => {
+            if (!workExpWrap) return;
+            if (!userId && !employeeId) {
+                workExpWrap.innerHTML = `<div class="empty-state" style="padding:12px;">${bi("Belum ada riwayat pengalaman kerja.", "No work experience recorded.")}</div>`;
+                return;
+            }
+            if (typeof renderWorkExperiencesBlock !== "function") {
+                workExpWrap.innerHTML = `<div class="inline-notice info">${bi("Helper pengalaman kerja (Bagian 3B) belum dipasang di script.js.", "Work experience helper (Step 3B) is not installed yet.")}</div>`;
+                return;
+            }
+            try {
+                await renderWorkExperiencesBlock(workExpWrap, {
+                    userId,
+                    employeeId,
+                    canEdit: false,
+                    onChanged: () => showEmployeeDetailModal(emp)
+                });
+            } catch (err) {
+                workExpWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat pengalaman kerja.", "Failed to load work experience."))}</div>`;
+            }
+        };
+
+        await Promise.all([loadPlacement(), loadWorkExp()]);
     }
 
     const MANPOWER_MONTHS = [
@@ -5328,7 +5433,1153 @@ function renderPlacementDetailKV(emp) {
     /* ==================================
        9. MODULE 4: MANAGEMENT PROJECT
     ================================== */
+const PROJECT_EXCEL_THEME = {
+        navy: "FF0F1F3D",
+        navyMid: "FF1E3A5F",
+        crimson: "FFB91C2C",
+        paleRed: "FFFECDD3",
+        white: "FFFFFFFF",
+        softBg: "FFF4F7FB",
+        zebra: "FFF8FAFC",
+        totalBg: "FFE8EEF6",
+        border: "FFCBD5E1",
+        borderLight: "FFE2E8F0",
+        text: "FF1E293B",
+        muted: "FF64748B",
+        subtitle: "FFCBD5E1",
+        statusColors: {
+            perencanaan: { fill: "FFF1F5F9", font: "FF475569" },
+            berjalan: { fill: "FFDBEAFE", font: "FF1D4ED8" },
+            tertunda: { fill: "FFFEF3C7", font: "FFB45309" },
+            selesai: { fill: "FFDCFCE7", font: "FF15803D" },
+            batal: { fill: "FFFEE2E2", font: "FFB91C2C" }
+        }
+    };
 
+    function excelColLetter(zeroBasedIndex) {
+        let n = zeroBasedIndex;
+        let out = "";
+        while (n >= 0) {
+            out = String.fromCharCode((n % 26) + 65) + out;
+            n = Math.floor(n / 26) - 1;
+        }
+        return out;
+    }
+
+    function parseIsoToExcelDate(isoStr) {
+        if (!isoStr) return null;
+        const raw = String(isoStr).trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+        const [y, m, d] = raw.split("-").map(Number);
+        if (!y || !m || !d) return null;
+        return new Date(Date.UTC(y, m - 1, d));
+    }
+
+    function excelColWchToPx(wch) {
+        return Math.round(Number(wch || 10) * 7 + 5);
+    }
+
+    function pxToColAnchor(offsetPx, colWidthsWch) {
+        let rem = Math.max(0, offsetPx);
+        for (let i = 0; i < colWidthsWch.length; i++) {
+            const px = excelColWchToPx(colWidthsWch[i]);
+            if (rem <= px) return i + (px > 0 ? rem / px : 0);
+            rem -= px;
+        }
+        return colWidthsWch.length;
+    }
+
+    function pxToRowAnchor(offsetPx, rowHeightsPt) {
+        let rem = Math.max(0, offsetPx);
+        for (let i = 0; i < rowHeightsPt.length; i++) {
+            const px = Number(rowHeightsPt[i] || 15) * (96 / 72);
+            if (rem <= px) return i + (px > 0 ? rem / px : 0);
+            rem -= px;
+        }
+        return rowHeightsPt.length;
+    }
+
+    function styleExcelRange(ws, r1, c1, r2, c2, styler) {
+        for (let r = r1; r <= r2; r++) {
+            for (let c = c1; c <= c2; c++) {
+                styler(ws.getRow(r).getCell(c), r, c);
+            }
+        }
+    }
+
+    function estimateWrappedRowHeight(values, colWidths, minH = 22, lineH = 14) {
+        let maxLines = 1;
+        values.forEach((val, i) => {
+            if (val === null || val === undefined || val instanceof Date) return;
+            const s = String(val);
+            const charsPerLine = Math.max(8, Math.floor((colWidths[i] || 14) * 1.08) - 2);
+            const lines = s.split(/\r?\n/).reduce((sum, part) => {
+                return sum + Math.max(1, Math.ceil(part.length / charsPerLine));
+            }, 0);
+            if (lines > maxLines) maxLines = lines;
+        });
+        return Math.min(180, Math.max(minH, maxLines * lineH + 9));
+    }
+
+    async function getLogoWhiteBadgeDataUrl() {
+        const { logo } = await getLogoDataUrls();
+        if (!logo) return null;
+        try {
+            const sz = await getImageNaturalSize(logo);
+            const padX = 24;
+            const padY = 14;
+            const c = document.createElement("canvas");
+            c.width = Math.max(120, sz.width + padX * 2);
+            c.height = Math.max(60, sz.height + padY * 2);
+            const ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(logo, padX, padY, sz.width, sz.height);
+            return { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height };
+        } catch {
+            return null;
+        }
+    }
+
+    function addCorporateBannerToSheet(ws, opts) {
+        const { companyName, reportTitle, subtitle, lastColIdx, colWidths, logoBadge, logoImageId } = opts;
+        const T = PROJECT_EXCEL_THEME;
+        const totalCols = lastColIdx + 1;
+        const rowHeights = [20, 27, 19];
+
+        ws.getRow(1).height = rowHeights[0];
+        ws.getRow(2).height = rowHeights[1];
+        ws.getRow(3).height = rowHeights[2];
+        ws.getRow(4).height = 5;
+        ws.getRow(5).height = 9;
+
+        let titleStartCol = 1; // 1-based
+        const canPlaceLogo = logoBadge && logoImageId !== null && totalCols >= 4;
+
+        if (canPlaceLogo) {
+            let logoEndIdx = 0; // 0-based
+            let boxPxW = excelColWchToPx(colWidths[0]);
+            const maxLogoEnd = Math.min(2, totalCols - 3);
+            while (logoEndIdx < maxLogoEnd && boxPxW < 155) {
+                logoEndIdx += 1;
+                boxPxW += excelColWchToPx(colWidths[logoEndIdx]);
+            }
+            const logoEndCol = logoEndIdx + 1; // 1-based
+            const boxPxH = rowHeights.reduce((s, h) => s + h * (96 / 72), 0);
+
+            ws.mergeCells(1, 1, 3, logoEndCol);
+            styleExcelRange(ws, 1, 1, 3, logoEndCol, (cell, r, c) => {
+                cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.white } };
+                cell.border = {
+                    top: r === 1 ? { style: "medium", color: { argb: T.navy } } : undefined,
+                    left: c === 1 ? { style: "medium", color: { argb: T.navy } } : undefined,
+                    right: c === logoEndCol ? { style: "thin", color: { argb: T.navy } } : undefined
+                };
+            });
+
+            const maxW = Math.max(60, boxPxW - 14);
+            const maxH = Math.max(36, boxPxH - 14);
+            const ratio = logoBadge.width / Math.max(1, logoBadge.height);
+            let drawW = maxW;
+            let drawH = drawW / ratio;
+            if (drawH > maxH) {
+                drawH = maxH;
+                drawW = drawH * ratio;
+            }
+            const offsetX = (boxPxW - drawW) / 2;
+            const offsetY = (boxPxH - drawH) / 2;
+
+            ws.addImage(logoImageId, {
+                tl: {
+                    col: pxToColAnchor(offsetX, colWidths),
+                    row: pxToRowAnchor(offsetY, rowHeights)
+                },
+                ext: { width: Math.round(drawW), height: Math.round(drawH) },
+                editAs: "oneCell"
+            });
+
+            titleStartCol = logoEndCol + 1;
+        }
+
+        const bannerEndCol = totalCols;
+        ws.mergeCells(1, titleStartCol, 1, bannerEndCol);
+        ws.mergeCells(2, titleStartCol, 2, bannerEndCol);
+        ws.mergeCells(3, titleStartCol, 3, bannerEndCol);
+
+        styleExcelRange(ws, 1, titleStartCol, 3, bannerEndCol, cell => {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.navy } };
+        });
+
+        const c1 = ws.getRow(1).getCell(titleStartCol);
+        c1.value = String(companyName || "PT TRIMADARA KARYA NUSANTARA").toUpperCase();
+        c1.font = { name: "Calibri", size: 10, bold: true, color: { argb: T.paleRed } };
+        c1.alignment = { vertical: "bottom", horizontal: "left", indent: 1 };
+
+        const c2 = ws.getRow(2).getCell(titleStartCol);
+        c2.value = reportTitle;
+        c2.font = { name: "Calibri", size: 15, bold: true, color: { argb: T.white } };
+        c2.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+
+        const c3 = ws.getRow(3).getCell(titleStartCol);
+        c3.value = subtitle;
+        c3.font = { name: "Calibri", size: 8.5, italic: true, color: { argb: T.subtitle } };
+        c3.alignment = { vertical: "top", horizontal: "left", indent: 1 };
+
+        // Garis aksen merah khas TKN
+        ws.mergeCells(4, 1, 4, bannerEndCol);
+        styleExcelRange(ws, 4, 1, 4, bannerEndCol, cell => {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.crimson } };
+        });
+  }
+
+  function getProjectExportColumns(allAtts) {
+        const photoCountMap = new Map();
+        (allAtts || []).forEach(a => {
+            if (!a?.project_id) return;
+            photoCountMap.set(a.project_id, (photoCountMap.get(a.project_id) || 0) + 1);
+        });
+
+        const getStatusLabel = statusKey => {
+            const st = PROJECT_STATUS_LABELS[statusKey];
+            return st ? bi(st.id, st.en) : (statusKey || "—");
+        };
+
+        const getProgressDecimal = p => {
+            if (p.progress !== null && p.progress !== undefined && p.progress !== "") {
+                return Math.max(0, Math.min(1, Number(p.progress) / 100));
+            }
+            if (p.status === "selesai") return 1;
+            if (p.status === "berjalan") return 0.5;
+            return 0;
+        };
+
+        const getDurationDays = p => {
+            const s = parseIsoToExcelDate(p.start_date);
+            const e = parseIsoToExcelDate(p.end_date);
+            if (!s || !e || e < s) return null;
+            return Math.round((e - s) / 86400000) + 1;
+        };
+
+        return [
+            { key: "no", group: "Identitas Projek", label: "No.", width: 6, align: "center", defaultOn: true, compact: true, getValue: (_p, i) => i + 1 },
+            { key: "project_code", group: "Identitas Projek", label: "Kode Projek", width: 16, align: "center", defaultOn: true, compact: true, getValue: p => p.project_code || "—" },
+            { key: "project_name", group: "Identitas Projek", label: "Nama Projek", width: 32, align: "left", wrap: true, defaultOn: true, compact: true, getValue: p => p.project_name || "—" },
+            { key: "category", group: "Identitas Projek", label: "Kategori", width: 18, align: "center", defaultOn: true, compact: true, getValue: p => p.category || "—" },
+            { key: "status", group: "Identitas Projek", label: "Status", width: 15, align: "center", isStatus: true, defaultOn: true, compact: true, getValue: p => getStatusLabel(p.status) },
+            { key: "progress", group: "Identitas Projek", label: "Progres", width: 11, align: "center", isPercent: true, numFmt: "0%", defaultOn: true, compact: true, getValue: getProgressDecimal },
+
+            { key: "client_name", group: "Kemitraan & Pelaksana", label: "Klien Utama", width: 24, align: "left", wrap: true, defaultOn: true, compact: false, getValue: p => p.client_name || "—" },
+            { key: "partner_parties", group: "Kemitraan & Pelaksana", label: "Pihak Bekerjasama / Mitra", width: 28, align: "left", wrap: true, defaultOn: true, compact: true, getValue: p => p.partner_parties || "—" },
+            { key: "pic_name", group: "Kemitraan & Pelaksana", label: "PIC", width: 21, align: "left", wrap: true, defaultOn: true, compact: true, getValue: p => p.pic?.full_name || "—" },
+            { key: "location", group: "Kemitraan & Pelaksana", label: "Lokasi / Tempat", width: 22, align: "left", wrap: true, defaultOn: true, compact: false, getValue: p => p.location || "—" },
+
+            { key: "start_date", group: "Jadwal & Nilai Kontrak", label: "Tanggal Mulai", width: 15, align: "center", isDate: true, numFmt: "dd mmm yyyy", defaultOn: true, compact: true, getValue: p => parseIsoToExcelDate(p.start_date) || "—" },
+            { key: "end_date", group: "Jadwal & Nilai Kontrak", label: "Tanggal Selesai", width: 15, align: "center", isDate: true, numFmt: "dd mmm yyyy", defaultOn: true, compact: true, getValue: p => parseIsoToExcelDate(p.end_date) || "—" },
+            { key: "duration_days", group: "Jadwal & Nilai Kontrak", label: "Durasi (Hari)", width: 13, align: "center", isDuration: true, numFmt: '0" Hari"', defaultOn: false, compact: false, getValue: getDurationDays },
+            { key: "contract_value", group: "Jadwal & Nilai Kontrak", label: "Nilai Kontrak (Rp)", width: 22, align: "right", isCurrency: true, numFmt: '"Rp "#,##0', defaultOn: true, compact: true, getValue: p => Number(p.contract_value || 0) },
+
+            { key: "project_outcome", group: "Hasil & Dokumentasi", label: "Hasil Projek / Output", width: 34, align: "left", wrap: true, defaultOn: true, compact: false, getValue: p => p.project_outcome || "—" },
+            { key: "notes", group: "Hasil & Dokumentasi", label: "Catatan Tambahan", width: 28, align: "left", wrap: true, defaultOn: false, compact: false, getValue: p => p.notes || "—" },
+            { key: "photo_count", group: "Hasil & Dokumentasi", label: "Dokumentasi", width: 14, align: "center", isPhotoCount: true, numFmt: '0" Foto"', defaultOn: true, compact: false, getValue: p => photoCountMap.get(p.id) || 0 },
+            { key: "show_in_cp", group: "Hasil & Dokumentasi", label: "Tampil di CP", width: 13, align: "center", isBoolBadge: true, defaultOn: false, compact: false, getValue: p => p.show_in_company_profile ? bi("Ya", "Yes") : bi("Tidak", "No") }
+        ];
+    }
+
+    async function exportProjectsExcelFallback(rowsData, selectedCols, options, profile, kpiInfo) {
+        const printedAt = formatDateTime(new Date().toISOString());
+        const printedBy = getDisplayName(profile);
+        const s1 = [
+            ["PT TRIMADARA KARYA NUSANTARA"],
+            [(options.title || "LAPORAN DAFTAR PROJEK AKTIF & BERJALAN").toUpperCase()],
+            [`Cakupan: ${options.scopeLabel} | Dicetak: ${printedAt} | Oleh: ${printedBy}`],
+            [],
+            selectedCols.map(c => c.label),
+            ...rowsData.map((p, i) => selectedCols.map(c => {
+                const v = c.getValue(p, i);
+                if (v instanceof Date) return formatDate(v.toISOString());
+                if (c.isPercent) return `${Math.round(Number(v || 0) * 100)}%`;
+                if (c.isDuration) return v === null ? "—" : `${v} Hari`;
+                return v ?? "—";
+            }))
+        ];
+        const sheets = [{ name: "Daftar Projek", rows: s1 }];
+        if (options.includeSummary) {
+            const s2 = [
+                ["RINGKASAN & KPI PROJEK"],
+                [`Target Pemasukan ${kpiInfo.year}`, kpiInfo.target],
+                [`Realisasi Pemasukan ${kpiInfo.year}`, kpiInfo.yearIncome],
+                [],
+                ["Status", "Jumlah", "Total Nilai Kontrak (Rp)"],
+                ...Object.keys(PROJECT_STATUS_LABELS).map(k => {
+                    const hit = rowsData.filter(p => p.status === k);
+                    return [
+                        bi(PROJECT_STATUS_LABELS[k].id, PROJECT_STATUS_LABELS[k].en),
+                        hit.length,
+                        hit.reduce((sum, p) => sum + Number(p.contract_value || 0), 0)
+                    ];
+                })
+            ];
+            sheets.push({ name: "Ringkasan & KPI", rows: s2 });
+        }
+        if (downloadWorkbook(`laporan-projek-tkn-${todayISO()}.xlsx`, sheets)) {
+            showToast(bi("Excel diunduh dalam mode sederhana karena ExcelJS gagal dimuat.", "Downloaded via fallback SheetJS."), "info");
+        }
+    }
+
+  async function exportProjectsExcel(rowsData, selectedCols, options, allAtts, kpiInfo, profile) {
+        if (!isSuperAdmin(profile?.role)) {
+            showToast(bi("Akses unduh laporan Excel khusus akun Super Admin.", "Excel export is restricted to Super Admin."), "error");
+            return;
+        }
+        if (!rowsData.length) {
+            showToast(bi("Tidak ada data projek pada cakupan yang dipilih.", "No projects in selected scope."), "error");
+            return;
+        }
+        if (!window.ExcelJS || !window.ExcelJS.Workbook) {
+            await exportProjectsExcelFallback(rowsData, selectedCols, options, profile, kpiInfo);
+            return;
+        }
+
+        showToast(bi("Menyusun laporan Excel profesional...", "Building professional Excel report..."), "info");
+        const T = PROJECT_EXCEL_THEME;
+        const printedAt = formatDateTime(new Date().toISOString());
+        const printedBy = getDisplayName(profile);
+        const reportTitle = (options.title || "LAPORAN DAFTAR PROJEK AKTIF & BERJALAN").trim().toUpperCase();
+
+        // Ambil identitas perusahaan terbaru (aman jika gagal)
+        let company = { company_name: "PT Trimadara Karya Nusantara", address: "", email: "", phone: "", website: "" };
+        try {
+            const { data } = await supabaseClient
+                .from("company_profile")
+                .select("company_name, address, email, phone, website")
+                .eq("id", 1)
+                .maybeSingle();
+            if (data) company = Object.assign(company, data);
+        } catch {}
+
+        const wb = new window.ExcelJS.Workbook();
+        wb.creator = printedBy;
+        wb.company = company.company_name || "PT Trimadara Karya Nusantara";
+        wb.title = reportTitle;
+        wb.created = new Date();
+        wb.modified = new Date();
+
+        const logoBadge = await getLogoWhiteBadgeDataUrl();
+        const logoImageId = logoBadge
+            ? wb.addImage({ base64: logoBadge.dataUrl, extension: "png" })
+            : null;
+
+        const totalCols = selectedCols.length;
+        const lastColIdx = totalCols - 1;
+        const colIdxMap = new Map(selectedCols.map((c, idx) => [c.key, idx]));
+        const colLetterMap = new Map(selectedCols.map((c, idx) => [c.key, excelColLetter(idx)]));
+
+        const photoCountMap = new Map();
+        (allAtts || []).forEach(a => {
+            if (!a?.project_id) return;
+            photoCountMap.set(a.project_id, (photoCountMap.get(a.project_id) || 0) + 1);
+        });
+
+        /* =====================================
+           SHEET 1: DAFTAR PROJEK
+        ===================================== */
+        const headerRowNum = 9;
+        const firstDataRow = headerRowNum + 1;
+        const lastDataRow = headerRowNum + rowsData.length;
+
+        const ws1 = wb.addWorksheet("Daftar Projek", {
+            views: [{ state: "frozen", ySplit: headerRowNum, showGridLines: false }],
+            pageSetup: {
+                paperSize: 9, // A4
+                orientation: totalCols <= 6 ? "portrait" : "landscape",
+                fitToPage: true,
+                fitToWidth: 1,
+                fitToHeight: 0,
+                horizontalCentered: true,
+                margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.45, header: 0.2, footer: 0.2 }
+            },
+            headerFooter: {
+                oddFooter: `&L${company.company_name || "PT Trimadara Karya Nusantara"} · Dokumen Internal&RHal &P / &N`
+            }
+        });
+        ws1.pageSetup.printTitlesRow = `${headerRowNum}:${headerRowNum}`;
+
+        // Set lebar kolom dinamis berdasarkan isi & header
+        const colWidths = selectedCols.map(col => {
+            let maxLen = String(col.label).length + 3;
+            if (col.isCurrency) maxLen = Math.max(maxLen, 20);
+            if (col.isDate) maxLen = Math.max(maxLen, 14);
+            rowsData.forEach((p, i) => {
+                const v = col.getValue(p, i);
+                if (v === null || v === undefined || v instanceof Date) return;
+                const s = col.isCurrency ? formatCurrencyIDR(v) : String(v);
+                maxLen = Math.max(maxLen, Math.min(col.width + 6, s.split(/\r?\n/)[0].length + 2));
+            });
+            return Math.min(Math.max(col.width, maxLen), col.wrap ? Math.max(col.width, 36) : 28);
+        });
+        ws1.columns = colWidths.map(w => ({ width: w }));
+
+        // Kop surat resmi
+        addCorporateBannerToSheet(ws1, {
+            companyName: company.company_name,
+            reportTitle,
+            subtitle: `Business Management System  |  Cakupan: ${options.scopeLabel}  |  Dicetak: ${printedAt}  |  Oleh: ${printedBy}`,
+            lastColIdx,
+            colWidths,
+            logoBadge,
+            logoImageId
+        });
+
+        // Kartu KPI Eksekutif (Row 6-7)
+        const totalProjects = rowsData.length;
+        const countRunning = rowsData.filter(p => p.status === "berjalan").length;
+        const countCompleted = rowsData.filter(p => p.status === "selesai").length;
+        const totalContractVal = rowsData.reduce((s, p) => s + Number(p.contract_value || 0), 0);
+
+        const runningLabel = bi(PROJECT_STATUS_LABELS.berjalan.id, PROJECT_STATUS_LABELS.berjalan.en);
+        const completedLabel = bi(PROJECT_STATUS_LABELS.selesai.id, PROJECT_STATUS_LABELS.selesai.en);
+        const statusLet = colLetterMap.get("status");
+        const valLet = colLetterMap.get("contract_value");
+        const nameLet = colLetterMap.get("project_name");
+        const codeLet = colLetterMap.get("project_code");
+        const firstCountLet = nameLet || codeLet || excelColLetter(0);
+
+        if (totalCols >= 4) {
+            const baseSpan = Math.floor(totalCols / 4);
+            const remainder = totalCols % 4;
+            const spans = [];
+            let cur = 1;
+            for (let i = 0; i < 4; i++) {
+                const w = baseSpan + (i === 3 ? remainder : 0);
+                spans.push([cur, cur + w - 1]);
+                cur += w;
+            }
+
+            const kpiCards = [
+                {
+                    label: bi("TOTAL PROJEK", "TOTAL PROJECTS"),
+                    value: {
+                        formula: `COUNTA(${firstCountLet}${firstDataRow}:${firstCountLet}${lastDataRow})`,
+                        result: totalProjects
+                    },
+                    numFmt: '0" Projek"',
+                    accent: T.navy
+                },
+                {
+                    label: bi("PROJEK BERJALAN", "IN PROGRESS"),
+                    value: statusLet
+                        ? { formula: `COUNTIF(${statusLet}${firstDataRow}:${statusLet}${lastDataRow},"${runningLabel}")`, result: countRunning }
+                        : countRunning,
+                    numFmt: '0" Projek"',
+                    accent: "FF2563EB"
+                },
+                {
+                    label: bi("PROJEK SELESAI", "COMPLETED"),
+                    value: statusLet
+                        ? { formula: `COUNTIF(${statusLet}${firstDataRow}:${statusLet}${lastDataRow},"${completedLabel}")`, result: countCompleted }
+                        : countCompleted,
+                    numFmt: '0" Projek"',
+                    accent: "FF16A34A"
+                },
+                {
+                    label: bi("TOTAL NILAI KONTRAK", "TOTAL CONTRACT VALUE"),
+                    value: valLet
+                        ? { formula: `SUM(${valLet}${firstDataRow}:${valLet}${lastDataRow})`, result: totalContractVal }
+                        : totalContractVal,
+                    numFmt: '"Rp "#,##0',
+                    accent: T.crimson
+                }
+            ];
+
+            ws1.getRow(6).height = 17;
+            ws1.getRow(7).height = 28;
+            ws1.getRow(8).height = 10;
+
+            kpiCards.forEach((card, idx) => {
+                const [cStart, cEnd] = spans[idx];
+                ws1.mergeCells(6, cStart, 6, cEnd);
+                ws1.mergeCells(7, cStart, 7, cEnd);
+
+                styleExcelRange(ws1, 6, cStart, 7, cEnd, (cell, r, c) => {
+                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.softBg } };
+                    cell.border = {
+                        top: r === 6 ? { style: "medium", color: { argb: card.accent } } : undefined,
+                        bottom: r === 7 ? { style: "thin", color: { argb: T.border } } : undefined,
+                        left: c === cStart ? { style: "thin", color: { argb: T.border } } : undefined,
+                        right: c === cEnd ? { style: "thin", color: { argb: T.border } } : undefined
+                    };
+                });
+
+                const lblCell = ws1.getRow(6).getCell(cStart);
+                lblCell.value = card.label;
+                lblCell.font = { name: "Calibri", size: 7.5, bold: true, color: { argb: T.muted } };
+                lblCell.alignment = { vertical: "bottom", horizontal: "center" };
+
+                const valCell = ws1.getRow(7).getCell(cStart);
+                valCell.value = card.value;
+                valCell.numFmt = card.numFmt;
+                valCell.font = { name: "Calibri", size: idx === 3 ? 12 : 13, bold: true, color: { argb: T.navy } };
+                valCell.alignment = { vertical: "middle", horizontal: "center" };
+            });
+        } else {
+            ws1.getRow(6).height = 20;
+            ws1.mergeCells(6, 1, 6, totalCols);
+            const sumCell = ws1.getRow(6).getCell(1);
+            sumCell.value = `Total: ${totalProjects} Projek | Berjalan: ${countRunning} | Selesai: ${countCompleted} | Nilai: ${formatCurrencyIDR(totalContractVal)}`;
+            sumCell.font = { name: "Calibri", size: 9, bold: true, color: { argb: T.navy } };
+            sumCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.softBg } };
+            sumCell.alignment = { vertical: "middle", horizontal: "center" };
+            ws1.getRow(7).height = 6;
+            ws1.getRow(8).height = 4;
+        }
+
+        // Header Tabel (Row 9)
+        const hRow = ws1.getRow(headerRowNum);
+        hRow.height = 29;
+        selectedCols.forEach((col, i) => {
+            const cell = hRow.getCell(i + 1);
+            cell.value = col.label;
+            cell.font = { name: "Calibri", size: 9.5, bold: true, color: { argb: T.white } };
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.navy } };
+            cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+            cell.border = {
+                top: { style: "thin", color: { argb: T.navy } },
+                bottom: { style: "medium", color: { argb: T.crimson } },
+                left: { style: "thin", color: { argb: T.navyMid } },
+                right: { style: "thin", color: { argb: T.navyMid } }
+            };
+        });
+
+        // Isi Data Projek
+        const startLet = colLetterMap.get("start_date");
+        const endLet = colLetterMap.get("end_date");
+
+        rowsData.forEach((p, rIdx) => {
+            const rowNum = firstDataRow + rIdx;
+            const row = ws1.getRow(rowNum);
+            const zebraBg = rIdx % 2 === 1 ? T.zebra : T.white;
+            const displayForHeight = [];
+
+            selectedCols.forEach((col, cIdx) => {
+                const cell = row.getCell(cIdx + 1);
+                const rawVal = col.getValue(p, rIdx);
+                displayForHeight.push(rawVal);
+
+                let fillColor = zebraBg;
+                let fontColor = T.text;
+                let isBold = col.key === "project_name";
+
+                if (col.isDuration && startLet && endLet) {
+                    cell.value = {
+                        formula: `IF(AND(ISNUMBER(${startLet}${rowNum}),ISNUMBER(${endLet}${rowNum}),${endLet}${rowNum}>=${startLet}${rowNum}),(${endLet}${rowNum}-${startLet}${rowNum})+1,"-")`,
+                        result: rawVal !== null ? rawVal : "-"
+                    };
+                    cell.numFmt = col.numFmt;
+                } else if (col.isDuration) {
+                    cell.value = rawVal !== null ? rawVal : "—";
+                    if (rawVal !== null) cell.numFmt = col.numFmt;
+                } else if (col.isStatus) {
+                    const stColor = T.statusColors[p.status] || { fill: zebraBg, font: T.text };
+                    fillColor = stColor.fill;
+                    fontColor = stColor.font;
+                    isBold = true;
+                    cell.value = rawVal;
+                } else if (col.isBoolBadge) {
+                    fillColor = p.show_in_company_profile ? "FFDCFCE7" : "FFF1F5F9";
+                    fontColor = p.show_in_company_profile ? "FF15803D" : T.muted;
+                    isBold = Boolean(p.show_in_company_profile);
+                    cell.value = rawVal;
+                } else {
+                    cell.value = rawVal;
+                    if (col.numFmt && (rawVal instanceof Date || typeof rawVal === "number")) {
+                        cell.numFmt = col.numFmt;
+                    }
+                }
+
+                if (col.isCurrency) {
+                    fontColor = T.navy;
+                    isBold = Number(rawVal || 0) > 0;
+                }
+
+                cell.font = { name: "Calibri", size: 9, bold: isBold, color: { argb: fontColor } };
+                cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fillColor } };
+                cell.alignment = {
+                    vertical: "middle",
+                    horizontal: col.align || "left",
+                    wrapText: Boolean(col.wrap)
+                };
+                cell.border = {
+                    top: { style: "thin", color: { argb: T.borderLight } },
+                    bottom: { style: "thin", color: { argb: T.border } },
+                    left: { style: "thin", color: { argb: T.borderLight } },
+                    right: { style: "thin", color: { argb: T.borderLight } }
+                };
+            });
+
+            row.height = estimateWrappedRowHeight(displayForHeight, colWidths, 22, 13.5);
+        });
+
+        // AutoFilter pada header + seluruh baris data
+        ws1.autoFilter = {
+            from: { row: headerRowNum, column: 1 },
+            to: { row: lastDataRow, column: totalCols }
+        };
+
+        // Baris TOTAL
+        const totalRowNum = lastDataRow + 1;
+        const tRow = ws1.getRow(totalRowNum);
+        tRow.height = 25;
+
+        styleExcelRange(ws1, totalRowNum, 1, totalRowNum, totalCols, cell => {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.totalBg } };
+            cell.font = { name: "Calibri", size: 9.5, bold: true, color: { argb: T.navy } };
+            cell.alignment = { vertical: "middle", horizontal: "center" };
+            cell.border = {
+                top: { style: "thin", color: { argb: T.navy } },
+                bottom: { style: "double", color: { argb: T.navy } },
+                left: { style: "thin", color: { argb: T.border } },
+                right: { style: "thin", color: { argb: T.border } }
+            };
+        });
+
+        const metricKeys = new Set(["contract_value", "progress", "photo_count"]);
+        const firstMetricIdx = selectedCols.findIndex(c => metricKeys.has(c.key));
+        const labelEndCol = firstMetricIdx > 0 ? firstMetricIdx : (firstMetricIdx === -1 ? totalCols : 0);
+        if (labelEndCol >= 1) {
+            if (labelEndCol > 1) ws1.mergeCells(totalRowNum, 1, totalRowNum, labelEndCol);
+            const tLabelCell = tRow.getCell(1);
+            tLabelCell.value = `TOTAL (${totalProjects} ${bi("Projek", "Projects")})`;
+            tLabelCell.alignment = { vertical: "middle", horizontal: "right", indent: 1 };
+        }
+
+        if (colIdxMap.has("contract_value")) {
+            const idx = colIdxMap.get("contract_value");
+            const letC = excelColLetter(idx);
+            const cell = tRow.getCell(idx + 1);
+            cell.value = { formula: `SUM(${letC}${firstDataRow}:${letC}${lastDataRow})`, result: totalContractVal };
+            cell.numFmt = '"Rp "#,##0';
+            cell.alignment = { vertical: "middle", horizontal: "right" };
+            cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: T.crimson } };
+        }
+
+        if (colIdxMap.has("progress")) {
+            const idx = colIdxMap.get("progress");
+            const letP = excelColLetter(idx);
+            const avgProg = rowsData.reduce((s, p) => s + selectedCols[idx].getValue(p, 0), 0) / Math.max(1, rowsData.length);
+            const cell = tRow.getCell(idx + 1);
+            cell.value = { formula: `AVERAGE(${letP}${firstDataRow}:${letP}${lastDataRow})`, result: Number(avgProg.toFixed(4)) };
+            cell.numFmt = "0%";
+            cell.alignment = { vertical: "middle", horizontal: "center" };
+        }
+
+        if (colIdxMap.has("photo_count")) {
+            const idx = colIdxMap.get("photo_count");
+            const letPh = excelColLetter(idx);
+            const totalPhotos = rowsData.reduce((s, p) => s + (photoCountMap.get(p.id) || 0), 0);
+            const cell = tRow.getCell(idx + 1);
+            cell.value = { formula: `SUM(${letPh}${firstDataRow}:${letPh}${lastDataRow})`, result: totalPhotos };
+            cell.numFmt = '0" Foto"';
+            cell.alignment = { vertical: "middle", horizontal: "center" };
+        }
+
+        // Catatan kaki
+        let cursorRow = totalRowNum + 1;
+        ws1.getRow(cursorRow).height = 17;
+        ws1.mergeCells(cursorRow, 1, cursorRow, totalCols);
+        const noteCell = ws1.getRow(cursorRow).getCell(1);
+        noteCell.value = `Catatan: Nilai ringkasan dan baris TOTAL dihitung dengan rumus Excel aktif. Gunakan filter pada baris ${headerRowNum} untuk menyaring data. Diekspor dari BMS PT Trimadara Karya Nusantara pada ${printedAt}.`;
+        noteCell.font = { name: "Calibri", size: 8, italic: true, color: { argb: T.muted } };
+        noteCell.alignment = { vertical: "middle", horizontal: "left" };
+
+        // Blok Tanda Tangan
+        if (options.includeSignature && totalCols >= 4) {
+            const sigStart = cursorRow + 2;
+            const leftEnd = Math.max(2, Math.floor(totalCols / 2));
+            const rightStart = Math.min(totalCols - 1, Math.max(leftEnd + 1, totalCols - Math.max(2, Math.floor(totalCols / 3))));
+
+            ws1.getRow(sigStart).height = 16;
+            ws1.getRow(sigStart + 1).height = 16;
+            ws1.getRow(sigStart + 2).height = 18;
+            ws1.getRow(sigStart + 3).height = 18;
+            ws1.getRow(sigStart + 4).height = 18;
+            ws1.getRow(sigStart + 5).height = 17;
+            ws1.getRow(sigStart + 6).height = 15;
+
+            ws1.mergeCells(sigStart, rightStart, sigStart, totalCols);
+            const dtCell = ws1.getRow(sigStart).getCell(rightStart);
+            dtCell.value = formatDate(todayISO());
+            dtCell.font = { name: "Calibri", size: 9, color: { argb: T.text } };
+            dtCell.alignment = { vertical: "middle", horizontal: "center" };
+
+            ws1.mergeCells(sigStart + 1, 1, sigStart + 1, leftEnd);
+            ws1.mergeCells(sigStart + 5, 1, sigStart + 5, leftEnd);
+            ws1.mergeCells(sigStart + 6, 1, sigStart + 6, leftEnd);
+
+            ws1.mergeCells(sigStart + 1, rightStart, sigStart + 1, totalCols);
+            ws1.mergeCells(sigStart + 5, rightStart, sigStart + 5, totalCols);
+            ws1.mergeCells(sigStart + 6, rightStart, sigStart + 6, totalCols);
+
+            const lLbl = ws1.getRow(sigStart + 1).getCell(1);
+            lLbl.value = bi("Disiapkan / Dicetak oleh,", "Prepared by,");
+            lLbl.font = { name: "Calibri", size: 9, color: { argb: T.text } };
+            lLbl.alignment = { vertical: "middle", horizontal: "center" };
+
+            const lName = ws1.getRow(sigStart + 5).getCell(1);
+            lName.value = printedBy;
+            lName.font = { name: "Calibri", size: 9.5, bold: true, underline: true, color: { argb: T.navy } };
+            lName.alignment = { vertical: "middle", horizontal: "center" };
+
+            const lRole = ws1.getRow(sigStart + 6).getCell(1);
+            lRole.value = `Super Admin · ${company.company_name || "PT Trimadara Karya Nusantara"}`;
+            lRole.font = { name: "Calibri", size: 8, color: { argb: T.muted } };
+            lRole.alignment = { vertical: "top", horizontal: "center" };
+
+            const rLbl = ws1.getRow(sigStart + 1).getCell(rightStart);
+            rLbl.value = bi("Mengetahui,", "Acknowledged by,");
+            rLbl.font = { name: "Calibri", size: 9, color: { argb: T.text } };
+            rLbl.alignment = { vertical: "middle", horizontal: "center" };
+
+            const rName = ws1.getRow(sigStart + 5).getCell(rightStart);
+            rName.value = "Direktur / Manajemen";
+            rName.font = { name: "Calibri", size: 9.5, bold: true, underline: true, color: { argb: T.navy } };
+            rName.alignment = { vertical: "middle", horizontal: "center" };
+
+            const rRole = ws1.getRow(sigStart + 6).getCell(rightStart);
+            rRole.value = company.company_name || "PT Trimadara Karya Nusantara";
+            rRole.font = { name: "Calibri", size: 8, color: { argb: T.muted } };
+            rRole.alignment = { vertical: "top", horizontal: "center" };
+        }
+    
+        /* =====================================
+           SHEET 2: RINGKASAN & KPI
+        ===================================== */
+        if (options.includeSummary) {
+            const sWidths = [30, 14, 15, 24, 15, 23];
+            const ws2 = wb.addWorksheet("Ringkasan & KPI", {
+                views: [{ showGridLines: false }],
+                pageSetup: {
+                    paperSize: 9,
+                    orientation: "landscape",
+                    fitToPage: true,
+                    fitToWidth: 1,
+                    fitToHeight: 0,
+                    horizontalCentered: true,
+                    margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.45, header: 0.2, footer: 0.2 }
+                },
+                headerFooter: {
+                    oddFooter: `&L${company.company_name || "PT Trimadara Karya Nusantara"} · Ringkasan Eksekutif&RHal &P / &N`
+                }
+            });
+            ws2.columns = sWidths.map(w => ({ width: w }));
+
+            addCorporateBannerToSheet(ws2, {
+                companyName: company.company_name,
+                reportTitle: bi("RINGKASAN EKSEKUTIF & KPI PROJEK", "EXECUTIVE PROJECT SUMMARY & KPI"),
+                subtitle: `Tahun KPI ${kpiInfo.year}  |  Cakupan: ${options.scopeLabel}  |  Dicetak: ${printedAt}`,
+                lastColIdx: 5,
+                colWidths: sWidths,
+                logoBadge,
+                logoImageId
+            });
+
+            const addSectionTitle = (rowNum, text) => {
+                ws2.getRow(rowNum).height = 22;
+                ws2.mergeCells(rowNum, 1, rowNum, 6);
+                styleExcelRange(ws2, rowNum, 1, rowNum, 6, cell => {
+                    cell.border = { bottom: { style: "medium", color: { argb: T.crimson } } };
+                });
+                const c = ws2.getRow(rowNum).getCell(1);
+                c.value = text;
+                c.font = { name: "Calibri", size: 10.5, bold: true, color: { argb: T.navy } };
+                c.alignment = { vertical: "middle", horizontal: "left" };
+            };
+
+            const styleSubHeader = (rowNum, headers) => {
+                const r = ws2.getRow(rowNum);
+                r.height = 24;
+                headers.forEach((txt, i) => {
+                    const c = r.getCell(i + 1);
+                    c.value = txt;
+                    c.font = { name: "Calibri", size: 9, bold: true, color: { argb: T.white } };
+                    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.navy } };
+                    c.alignment = { vertical: "middle", horizontal: i === 0 ? "left" : "center", wrapText: true };
+                    c.border = {
+                        top: { style: "thin", color: { argb: T.navy } },
+                        bottom: { style: "thin", color: { argb: T.navy } },
+                        left: { style: "thin", color: { argb: T.navyMid } },
+                        right: { style: "thin", color: { argb: T.navyMid } }
+                    };
+                });
+            };
+
+            // Seksi I: KPI Tahunan
+            let rPtr = 6;
+            addSectionTitle(rPtr, `I. CAPAIAN KPI PEMASUKAN PERUSAHAAN (${kpiInfo.year})`);
+            rPtr += 1;
+
+            ws2.mergeCells(rPtr, 1, rPtr, 3);
+            ws2.mergeCells(rPtr, 4, rPtr, 6);
+            ws2.getRow(rPtr).height = 22;
+            styleExcelRange(ws2, rPtr, 1, rPtr, 6, cell => {
+                cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.navy } };
+                cell.font = { name: "Calibri", size: 9, bold: true, color: { argb: T.white } };
+                cell.alignment = { vertical: "middle", horizontal: "center" };
+            });
+            ws2.getRow(rPtr).getCell(1).value = "Indikator KPI";
+            ws2.getRow(rPtr).getCell(4).value = "Nilai";
+            rPtr += 1;
+
+            const kpiRowsStart = rPtr;
+            const kpiEntries = [
+                { lbl: `Target Pemasukan Tahunan (${kpiInfo.year})`, val: Number(kpiInfo.target || 0), fmt: '"Rp "#,##0' },
+                { lbl: `Realisasi Uang Masuk (${kpiInfo.year})`, val: Number(kpiInfo.yearIncome || 0), fmt: '"Rp "#,##0' },
+                {
+                    lbl: "Sisa Target Tahun Berjalan",
+                    val: { formula: `MAX(0,D${kpiRowsStart}-D${kpiRowsStart + 1})`, result: Math.max(0, Number(kpiInfo.target || 0) - Number(kpiInfo.yearIncome || 0)) },
+                    fmt: '"Rp "#,##0'
+                },
+                {
+                    lbl: "Persentase Capaian KPI",
+                    val: {
+                        formula: `IF(D${kpiRowsStart}>0,D${kpiRowsStart + 1}/D${kpiRowsStart},0)`,
+                        result: Number(kpiInfo.target || 0) > 0 ? Number(kpiInfo.yearIncome || 0) / Number(kpiInfo.target) : 0
+                    },
+                    fmt: "0.0%"
+                },
+                {
+                    lbl: "Total Nilai Kontrak pada Cakupan Laporan",
+                    val: valLet
+                        ? { formula: `'Daftar Projek'!${valLet}${totalRowNum}`, result: totalContractVal }
+                        : totalContractVal,
+                    fmt: '"Rp "#,##0',
+                    bold: true
+                }
+            ];
+
+            kpiEntries.forEach((ke, i) => {
+                const rr = kpiRowsStart + i;
+                ws2.getRow(rr).height = 20;
+                ws2.mergeCells(rr, 1, rr, 3);
+                ws2.mergeCells(rr, 4, rr, 6);
+                const bg = i % 2 === 1 ? T.zebra : T.white;
+                styleExcelRange(ws2, rr, 1, rr, 6, cell => {
+                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ke.bold ? T.totalBg : bg } };
+                    cell.border = {
+                        top: { style: "thin", color: { argb: T.borderLight } },
+                        bottom: { style: i === kpiEntries.length - 1 ? "medium" : "thin", color: { argb: i === kpiEntries.length - 1 ? T.navy : T.border } },
+                        left: { style: "thin", color: { argb: T.borderLight } },
+                        right: { style: "thin", color: { argb: T.borderLight } }
+                    };
+                });
+                const cL = ws2.getRow(rr).getCell(1);
+                cL.value = ke.lbl;
+                cL.font = { name: "Calibri", size: 9.2, bold: Boolean(ke.bold), color: { argb: T.text } };
+                cL.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+
+                const cV = ws2.getRow(rr).getCell(4);
+                cV.value = ke.val;
+                cV.numFmt = ke.fmt;
+                cV.font = { name: "Calibri", size: 9.5, bold: true, color: { argb: i === 3 ? T.crimson : T.navy } };
+                cV.alignment = { vertical: "middle", horizontal: "right" };
+            });
+
+            // Helper cetak tabel rekap pada Sheet 2
+            const renderBreakdownTable = (startRow, sectionTitle, colHeader, groups, sheetRefColLet, useFormula) => {
+                addSectionTitle(startRow, sectionTitle);
+                const hdrR = startRow + 1;
+                styleSubHeader(hdrR, [
+                    colHeader,
+                    "Jumlah Projek",
+                    "% Jumlah",
+                    "Total Nilai Kontrak (Rp)",
+                    "% Nilai",
+                    "Rata-rata / Projek (Rp)"
+                ]);
+
+                const dStart = hdrR + 1;
+                const dEnd = dStart + groups.length - 1;
+                const tRowIdx = dEnd + 1;
+                const grandVal = groups.reduce((s, g) => s + g.value, 0);
+
+                groups.forEach((g, idx) => {
+                    const rr = dStart + idx;
+                    const row = ws2.getRow(rr);
+                    row.height = 20;
+                    const bg = idx % 2 === 1 ? T.zebra : T.white;
+                    const canCrossRef = useFormula && sheetRefColLet && g.rawKey !== "—";
+
+                    const c1 = row.getCell(1);
+                    c1.value = g.label;
+                    c1.font = { name: "Calibri", size: 9, bold: Boolean(g.color), color: { argb: g.color?.font || T.text } };
+                    c1.fill = { type: "pattern", pattern: "solid", fgColor: { argb: g.color?.fill || bg } };
+                    c1.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+
+                    const c2 = row.getCell(2);
+                    c2.value = canCrossRef
+                        ? { formula: `COUNTIF('Daftar Projek'!$${sheetRefColLet}$${firstDataRow}:$${sheetRefColLet}$${lastDataRow},"${String(g.rawKey).replace(/"/g, '""')}")`, result: g.count }
+                        : g.count;
+                    c2.numFmt = "0";
+                    c2.alignment = { vertical: "middle", horizontal: "center" };
+
+                    const c3 = row.getCell(3);
+                    c3.value = { formula: `IF($B$${tRowIdx}>0,B${rr}/$B$${tRowIdx},0)`, result: totalProjects > 0 ? g.count / totalProjects : 0 };
+                    c3.numFmt = "0.0%";
+                    c3.alignment = { vertical: "middle", horizontal: "center" };
+
+                    const c4 = row.getCell(4);
+                    c4.value = (canCrossRef && valLet)
+                        ? { formula: `SUMIF('Daftar Projek'!$${sheetRefColLet}$${firstDataRow}:$${sheetRefColLet}$${lastDataRow},"${String(g.rawKey).replace(/"/g, '""')}",'Daftar Projek'!$${valLet}$${firstDataRow}:$${valLet}$${lastDataRow})`, result: g.value }
+                        : g.value;
+                    c4.numFmt = '"Rp "#,##0';
+                    c4.alignment = { vertical: "middle", horizontal: "right" };
+
+                    const c5 = row.getCell(5);
+                    c5.value = { formula: `IF($D$${tRowIdx}>0,D${rr}/$D$${tRowIdx},0)`, result: grandVal > 0 ? g.value / grandVal : 0 };
+                    c5.numFmt = "0.0%";
+                    c5.alignment = { vertical: "middle", horizontal: "center" };
+
+                    const c6 = row.getCell(6);
+                    c6.value = { formula: `IF(B${rr}>0,D${rr}/B${rr},0)`, result: g.count > 0 ? g.value / g.count : 0 };
+                    c6.numFmt = '"Rp "#,##0';
+                    c6.alignment = { vertical: "middle", horizontal: "right" };
+
+                    for (let colN = 1; colN <= 6; colN++) {
+                        const cell = row.getCell(colN);
+                        if (colN > 1) {
+                            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+                            cell.font = { name: "Calibri", size: 9, color: { argb: T.text } };
+                        }
+                        cell.border = {
+                            top: { style: "thin", color: { argb: T.borderLight } },
+                            bottom: { style: "thin", color: { argb: T.border } },
+                            left: { style: "thin", color: { argb: T.borderLight } },
+                            right: { style: "thin", color: { argb: T.borderLight } }
+                        };
+                    }
+                });
+
+                // Total baris rekap
+                const tr = ws2.getRow(tRowIdx);
+                tr.height = 22;
+                styleExcelRange(ws2, tRowIdx, 1, tRowIdx, 6, cell => {
+                    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: T.totalBg } };
+                    cell.font = { name: "Calibri", size: 9.2, bold: true, color: { argb: T.navy } };
+                    cell.border = {
+                        top: { style: "thin", color: { argb: T.navy } },
+                        bottom: { style: "double", color: { argb: T.navy } },
+                        left: { style: "thin", color: { argb: T.border } },
+                        right: { style: "thin", color: { argb: T.border } }
+                    };
+                });
+                tr.getCell(1).value = "TOTAL";
+                tr.getCell(1).alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+
+                tr.getCell(2).value = { formula: `SUM(B${dStart}:B${dEnd})`, result: totalProjects };
+                tr.getCell(2).numFmt = "0";
+                tr.getCell(2).alignment = { vertical: "middle", horizontal: "center" };
+
+                tr.getCell(3).value = { formula: `IF(B${tRowIdx}>0,SUM(C${dStart}:C${dEnd}),0)`, result: totalProjects > 0 ? 1 : 0 };
+                tr.getCell(3).numFmt = "0.0%";
+                tr.getCell(3).alignment = { vertical: "middle", horizontal: "center" };
+
+                tr.getCell(4).value = { formula: `SUM(D${dStart}:D${dEnd})`, result: grandVal };
+                tr.getCell(4).numFmt = '"Rp "#,##0';
+                tr.getCell(4).alignment = { vertical: "middle", horizontal: "right" };
+                tr.getCell(4).font = { name: "Calibri", size: 9.2, bold: true, color: { argb: T.crimson } };
+
+                tr.getCell(5).value = { formula: `IF(D${tRowIdx}>0,SUM(E${dStart}:E${dEnd}),0)`, result: grandVal > 0 ? 1 : 0 };
+                tr.getCell(5).numFmt = "0.0%";
+                tr.getCell(5).alignment = { vertical: "middle", horizontal: "center" };
+
+                tr.getCell(6).value = { formula: `IF(B${tRowIdx}>0,D${tRowIdx}/B${tRowIdx},0)`, result: totalProjects > 0 ? grandVal / totalProjects : 0 };
+                tr.getCell(6).numFmt = '"Rp "#,##0';
+                tr.getCell(6).alignment = { vertical: "middle", horizontal: "right" };
+
+                return tRowIdx + 2;
+            };        
+
+            // Seksi II: Status
+            const statusGroups = Object.keys(PROJECT_STATUS_LABELS).map(k => {
+                const lbl = bi(PROJECT_STATUS_LABELS[k].id, PROJECT_STATUS_LABELS[k].en);
+                const hit = rowsData.filter(p => p.status === k);
+                return {
+                    rawKey: lbl,
+                    label: lbl,
+                    count: hit.length,
+                    value: hit.reduce((s, p) => s + Number(p.contract_value || 0), 0),
+                    color: T.statusColors[k]
+                };
+            });
+            rPtr = renderBreakdownTable(kpiRowsStart + kpiEntries.length + 1, "II. REKAPITULASI BERDASARKAN STATUS PROJEK", "Status Projek", statusGroups, statusLet, Boolean(statusLet));
+
+            // Seksi III: Kategori
+            const catMap = new Map();
+            rowsData.forEach(p => {
+                const raw = String(p.category || "").trim() || "—";
+                const cur = catMap.get(raw) || { rawKey: raw, label: raw === "—" ? "Tanpa Kategori" : raw, count: 0, value: 0 };
+                cur.count += 1;
+                cur.value += Number(p.contract_value || 0);
+                catMap.set(raw, cur);
+            });
+            const catGroups = Array.from(catMap.values()).sort((a, b) => b.value - a.value || b.count - a.count);
+            rPtr = renderBreakdownTable(rPtr, "III. REKAPITULASI BERDASARKAN KATEGORI", "Kategori Projek", catGroups, colLetterMap.get("category"), Boolean(colLetterMap.get("category")));
+
+            // Seksi IV: PIC
+            const picMap = new Map();
+            rowsData.forEach(p => {
+                const raw = String(p.pic?.full_name || "").trim() || "—";
+                const cur = picMap.get(raw) || { rawKey: raw, label: raw === "—" ? "Belum Ditentukan" : raw, count: 0, value: 0 };
+                cur.count += 1;
+                cur.value += Number(p.contract_value || 0);
+                picMap.set(raw, cur);
+            });
+            const picGroups = Array.from(picMap.values()).sort((a, b) => b.value - a.value || b.count - a.count);
+            rPtr = renderBreakdownTable(rPtr, "IV. REKAPITULASI BERDASARKAN PIC", "Penanggung Jawab (PIC)", picGroups, colLetterMap.get("pic_name"), Boolean(colLetterMap.get("pic_name")));
+
+            ws2.mergeCells(rPtr, 1, rPtr, 6);
+            const infoCell = ws2.getRow(rPtr).getCell(1);
+            infoCell.value = "Catatan: Angka pada sheet ini terhubung ke sheet 'Daftar Projek' melalui rumus Excel (COUNTIF/SUMIF) dan otomatis diperbarui bila data diubah.";
+            infoCell.font = { name: "Calibri", size: 8, italic: true, color: { argb: T.muted } };
+            infoCell.alignment = { vertical: "middle", horizontal: "left" };
+        }
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        });
+        downloadBlob(blob, `laporan-projek-tkn-${todayISO()}.xlsx`);
+
+        await logActivity("Project", `Mengunduh Laporan Projek Excel (${rowsData.length} data, ${selectedCols.length} kolom)`);
+        showToast(bi("Laporan Excel (.xlsx) projek berhasil diunduh.", "Project Excel report downloaded."), "success");
+    }
+
+    function openProjectExportModal({ allList, filteredList, hasActiveFilter, allAtts, kpiInfo, profile }) {
+        if (!isSuperAdmin(profile?.role)) return;
+        const cols = getProjectExportColumns(allAtts);
+        const groups = [...new Set(cols.map(c => c.group))];
+
+        const activeOngoingList = allList.filter(p => ["perencanaan", "berjalan", "tertunda"].includes(p.status));
+        const runningOnlyList = allList.filter(p => p.status === "berjalan");
+        const completedList = allList.filter(p => p.status === "selesai");
+        const defaultScope = hasActiveFilter ? "filtered" : "all";
+
+        const bodyHTML = `
+            <div class="form-grid" style="margin-bottom:14px;">
+                <div class="form-group">
+                    <label for="prjExpTitle">${bi("Judul Laporan Excel", "Excel Report Title")}</label>
+                    <input type="text" id="prjExpTitle" value="Laporan Daftar Projek Aktif & Berjalan">
+                </div>
+                <div class="form-group">
+                    <label for="prjExpScope">${bi("Cakupan Data Projek", "Project Data Scope")}</label>
+                    <select id="prjExpScope">
+                        <option value="all" ${defaultScope === "all" ? "selected" : ""}>${bi(`Semua Data Projek (${allList.length} projek)`, `All Projects (${allList.length})`)}</option>
+                        <option value="filtered" ${defaultScope === "filtered" ? "selected" : ""}>${bi(`Sesuai Filter/Pencarian Tabel Saat Ini (${filteredList.length} projek)`, `Current Filtered List (${filteredList.length})`)}</option>
+                        <option value="active_ongoing">${bi(`Projek Aktif / Belum Selesai (${activeOngoingList.length} projek)`, `Active / Ongoing (${activeOngoingList.length})`)}</option>
+                        <option value="running_only">${bi(`Hanya Status Berjalan (${runningOnlyList.length} projek)`, `In Progress Only (${runningOnlyList.length})`)}</option>
+                        <option value="completed_only">${bi(`Hanya Status Selesai (${completedList.length} projek)`, `Completed Only (${completedList.length})`)}</option>
+                    </select>
+                </div>
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+                    <input type="checkbox" id="prjExpSummary" checked>
+                    <label for="prjExpSummary" style="margin:0;">${bi("Sertakan Sheet \"Ringkasan & KPI\" (Rumus Otomatis)", "Include \"Ringkasan & KPI\" Summary Sheet")}</label>
+                </div>
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+                    <input type="checkbox" id="prjExpSignature" checked>
+                    <label for="prjExpSignature" style="margin:0;">${bi("Sertakan Blok Tanda Tangan Laporan", "Include Signature Block")}</label>
+                </div>
+            </div>
+
+            <div class="export-preset-bar">
+                <strong style="font-size:13px;color:var(--text-strong);">${bi("Pilih Kolom yang Ditampilkan di Excel", "Select Excel Columns")}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="badge badge-blue" id="prjExpCountBadge">0 kolom dipilih</span>
+                    <button type="button" class="btn btn-secondary btn-xs" id="prjExpSelectAll">${bi("Pilih Semua", "Select All")}</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="prjExpPresetCompact">${bi("Ringkas", "Compact")}</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="prjExpClearAll">${bi("Kosongkan", "Clear")}</button>
+                </div>
+            </div>
+
+            <div id="prjExpColsWrap">
+                ${groups.map(grp => `
+                    <div class="export-group-block">
+                        <div class="export-group-title">${escapeHTML(grp)}</div>
+                        <div class="export-checklist-grid">
+                            ${cols.filter(c => c.group === grp).map(c => `
+                                <label class="export-check-item">
+                                    <input type="checkbox" value="${escapeHTML(c.key)}" data-prj-col ${c.defaultOn ? "checked" : ""}>
+                                    <span>${escapeHTML(c.label)}</span>
+                                </label>
+                            `).join("")}
+                        </div>
+                    </div>
+                `).join("")}
+            </div>
+        `;
+
+        const footerHTML = `
+            <button type="button" class="btn btn-secondary btn-sm" id="prjExpClose">${t("common.close")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="prjExpDoExcel">${bi("Download Excel (.xlsx)", "Download Excel (.xlsx)")}</button>
+        `;
+
+        openModal(bi("Download Laporan Projek (Excel)", "Export Projects Report (Excel)"), bodyHTML, footerHTML, "lg");
+
+        const updateCount = () => {
+            const cnt = document.querySelectorAll("[data-prj-col]:checked").length;
+            const badge = document.getElementById("prjExpCountBadge");
+            if (badge) badge.textContent = bi(`${cnt} kolom dipilih`, `${cnt} columns selected`);
+        };
+        updateCount();
+
+        document.getElementById("prjExpColsWrap")?.addEventListener("change", updateCount);
+        document.getElementById("prjExpSelectAll")?.addEventListener("click", () => {
+            document.querySelectorAll("[data-prj-col]").forEach(cb => { cb.checked = true; });
+            updateCount();
+        });
+        document.getElementById("prjExpClearAll")?.addEventListener("click", () => {
+            document.querySelectorAll("[data-prj-col]").forEach(cb => { cb.checked = false; });
+            updateCount();
+        });
+        document.getElementById("prjExpPresetCompact")?.addEventListener("click", () => {
+            const compactSet = new Set(cols.filter(c => c.compact).map(c => c.key));
+            document.querySelectorAll("[data-prj-col]").forEach(cb => { cb.checked = compactSet.has(cb.value); });
+            updateCount();
+        });
+        document.getElementById("prjExpClose")?.addEventListener("click", closeModal);
+
+        document.getElementById("prjExpDoExcel")?.addEventListener("click", async () => {
+            const picked = new Set(Array.from(document.querySelectorAll("[data-prj-col]:checked")).map(cb => cb.value));
+            const selectedCols = cols.filter(c => picked.has(c.key));
+            if (!selectedCols.length) {
+                showToast(bi("Pilih minimal 1 kolom terlebih dahulu.", "Select at least 1 column first."), "error");
+                return;
+            }
+
+            const scopeKey = document.getElementById("prjExpScope")?.value || "all";
+            const scopeMap = {
+                all: { data: allList, label: `Semua Projek (${allList.length})` },
+                filtered: { data: filteredList, label: `Sesuai Filter (${filteredList.length})` },
+                active_ongoing: { data: activeOngoingList, label: `Projek Aktif / Belum Selesai (${activeOngoingList.length})` },
+                running_only: { data: runningOnlyList, label: `Status Berjalan (${runningOnlyList.length})` },
+                completed_only: { data: completedList, label: `Status Selesai (${completedList.length})` }
+            };
+            const chosen = scopeMap[scopeKey] || scopeMap.all;
+            if (!chosen.data.length) {
+                showToast(bi("Tidak ada data projek pada cakupan yang dipilih.", "No projects in selected scope."), "error");
+                return;
+            }
+
+            const options = {
+                title: document.getElementById("prjExpTitle")?.value || "Laporan Daftar Projek Aktif & Berjalan",
+                scopeLabel: chosen.label,
+                includeSummary: Boolean(document.getElementById("prjExpSummary")?.checked),
+                includeSignature: Boolean(document.getElementById("prjExpSignature")?.checked)
+            };
+
+            closeModal();
+            await exportProjectsExcel(chosen.data, selectedCols, options, allAtts, kpiInfo, profile);
+        });
+}
+          
     async function renderProjects(container, profile, token) {
         renderLoading(container, t("nav.project"));
         destroyCharts();
@@ -5484,8 +6735,13 @@ function renderPlacementDetailKV(emp) {
             <div class="dashboard-panel">
                 <div class="section-header-row">
                     <h3>${bi("Daftar Projek Aktif & Berjalan", "Project Directory")}</h3>
-                    ${canEdit ? `<button type="button" class="btn btn-primary btn-sm" id="addProjBtn">+ ${bi("Tambah Project", "Add Project")}</button>` : ""}
+                    ${(adminMode || canEdit) ? `
+                    <div class="form-actions" style="margin-top:0;">
+                        ${adminMode ? `<button type="button" class="btn btn-navy btn-sm" id="exportProjectsExcelBtn">${bi("Download Excel", "Export Excel")}</button>` : ""}
+                        ${canEdit ? `<button type="button" class="btn btn-primary btn-sm" id="addProjBtn">+ ${bi("Tambah Project", "Add Project")}</button>` : ""}
+                    </div>` : ""}
                 </div>
+                    
                 <div class="toolbar">
                     <input type="search" id="projSearch" placeholder="${bi("Cari nama projek, kode, mitra, lokasi...", "Search project, code, partner...")}">
                     <select id="projFilterStatus">
@@ -5547,15 +6803,18 @@ function renderPlacementDetailKV(emp) {
         });
 
         const tbody = document.getElementById("projTableBody");
-        function drawProjects() {
+        function getFilteredProjects() {
             const q = (document.getElementById("projSearch")?.value || "").toLowerCase().trim();
             const fs = document.getElementById("projFilterStatus")?.value || "";
-            const rows = list.filter(p => {
+            return list.filter(p => {
                 if (fs && p.status !== fs) return false;
                 if (!q) return true;
                 return [p.project_name, p.project_code, p.client_name, p.partner_parties, p.location, p.pic?.full_name]
                     .some(v => String(v || "").toLowerCase().includes(q));
             });
+        }
+        function drawProjects() {
+            const rows = getFilteredProjects();
             if (!rows.length) {
                 tbody.innerHTML = `<tr><td colspan="${canEdit ? 7 : 6}" class="empty-state">${bi("Belum ada projek yang cocok.", "No matching projects.")}</td></tr>`;
                 return;
@@ -5579,6 +6838,20 @@ function renderPlacementDetailKV(emp) {
         drawProjects();
         document.getElementById("projSearch")?.addEventListener("input", drawProjects);
         document.getElementById("projFilterStatus")?.addEventListener("change", drawProjects);
+        if (adminMode) {
+            document.getElementById("exportProjectsExcelBtn")?.addEventListener("click", () => {
+                const q = (document.getElementById("projSearch")?.value || "").trim();
+                const fs = document.getElementById("projFilterStatus")?.value || "";
+                openProjectExportModal({
+                    allList: list,
+                    filteredList: getFilteredProjects(),
+                    hasActiveFilter: Boolean(q || fs),
+                    allAtts,
+                    kpiInfo: { year: curYear, target: kpiTarget, yearIncome, pct: kpiPct },
+                    profile
+                });
+            });
+        }
 
         // Archive table
         const archiveBody = document.getElementById("projArchiveBody");
@@ -7503,213 +8776,1121 @@ function renderPlacementDetailKV(emp) {
     /* ==================================
        12. MODULE 7: PROFIL SAYA (MY PROFILE)
     ================================== */
+    const EDUCATION_LEVELS = ["SD", "SMP", "SMA", "S1", "S2", "S3"];
 
-    async function renderProfile(container, profile, token) {
-        renderLoading(container, t("nav.profile"));
+    function getEducationInstitutionLabel(level) {
+        if (["SD", "SMP", "SMA"].includes(level)) {
+            return bi("Nama Sekolah", "School Name");
+        }
+        return bi("Nama Perguruan Tinggi / Universitas", "University / College Name");
+    }
 
-        const [empRes, freshProfRes] = await Promise.allSettled([
-            profile.employee_id
-                ? supabaseClient.from("employees").select("*").eq("id", profile.employee_id).maybeSingle()
-                : Promise.resolve({ data: null }),
-            supabaseClient.from("profiles").select("*").eq("id", state.currentUser.id).single()
-        ]);
-        if (token !== state.activePageToken) return;
+    function parseStructuredEducation(profile) {
+        const rawLevel = String(profile?.last_education || "").trim();
+        const rawHistory = String(profile?.education_history || "").trim();
 
-        const freshProfile = (freshProfRes.status === "fulfilled" && freshProfRes.value.data) ? freshProfRes.value.data : profile;
-        state.currentProfile = Object.assign({}, state.currentProfile, freshProfile);
-        const emp = (empRes.status === "fulfilled" && empRes.value.data) ? empRes.value.data : null;
-
-        await refreshUserAvatar();
-
-        const docsConfig = [
-            { key: "ktp_path", label: "KTP", accept: "image/*,.pdf" },
-            { key: "kk_path", label: "KK (Kartu Keluarga)", accept: "image/*,.pdf" },
-            { key: "sim_path", label: "SIM", accept: "image/*,.pdf" },
-            { key: "ijazah_path", label: bi("Ijazah Terakhir", "Latest Diploma"), accept: "image/*,.pdf" }
-        ];
-        const docUrls = {};
-        for (const dc of docsConfig) {
-            docUrls[dc.key] = freshProfile[dc.key] ? await getSignedUrl("employee-docs", freshProfile[dc.key]) : null;
+        let level = EDUCATION_LEVELS.includes(rawLevel.toUpperCase()) ? rawLevel.toUpperCase() : "";
+        if (!level) {
+            const combined = `${rawLevel} ${rawHistory}`;
+            if (/\b(s[\s.-]*3|doktor|ph\.?d)\b/i.test(combined)) level = "S3";
+            else if (/\b(s[\s.-]*2|magister|master)\b/i.test(combined)) level = "S2";
+            else if (/\b(s[\s.-]*1|sarjana|bachelor|d[\s.-]*4)\b/i.test(combined)) level = "S1";
+            else if (/\b(sma|smk|ma|slta|paket\s*c)\b/i.test(combined)) level = "SMA";
+            else if (/\b(smp|mts|sltp|paket\s*b)\b/i.test(combined)) level = "SMP";
+            else if (/\b(sd|mi|paket\s*a)\b/i.test(combined)) level = "SD";
         }
 
-        const religions = ["Islam", "Kristen Protestan", "Katolik", "Hindu", "Buddha", "Konghucu", "Lainnya"];
-        const name = getDisplayName(freshProfile);
+        let gradYear = profile?.education_grad_year ? String(profile.education_grad_year) : "";
+        if (!gradYear && rawHistory) {
+            const yrMatch = rawHistory.match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+            if (yrMatch) gradYear = yrMatch[1];
+        }
 
-        container.innerHTML = `
-            <div class="page-heading">
-                <div><h2>${t("nav.profile")}</h2><p>${bi("Kelola foto profil, biodata lengkap, lampiran dokumen pribadi (KTP, KK, SIM, Ijazah), dan kata sandi.", "Manage your photo, biodata, personal documents (KTP, KK, SIM, Diploma), and password.")}</p></div>
-            </div>
-            <div id="profileNotice" class="hidden"></div>
+        return {
+            level,
+            gradYear,
+            major: String(profile?.education_major || "").trim(),
+            institution: String(profile?.education_institution || "").trim()
+        };
+    }
 
-            <!-- FOTO PROFIL & INFO KEPEGAWAIAN -->
-            <div class="dashboard-panel">
-                <div class="profile-hero">
-                    <div class="profile-photo-box" id="profilePhotoPreview">
-                        ${state.currentAvatarUrl ? `<img src="${escapeHTML(state.currentAvatarUrl)}" alt="${escapeHTML(name)}">` : escapeHTML(name.charAt(0).toUpperCase())}
+    function composeEducationHistoryText(level, gradYear, major, institution) {
+        const parts = [];
+        if (level) parts.push(level);
+        if (major) parts.push(major);
+        if (institution) parts.push(institution);
+        let text = parts.join(" — ");
+        if (gradYear) text += `${text ? " " : ""}(${bi("Lulus", "Class of")} ${gradYear})`;
+        return text.trim();
+    }
+
+    function buildGradYearOptions(selectedYear = "") {
+        const maxY = new Date().getFullYear() + 1;
+        let html = `<option value="">— ${bi("Pilih Tahun Lulus", "Select Graduation Year")} —</option>`;
+        for (let y = maxY; y >= 1960; y--) {
+            html += `<option value="${y}" ${String(selectedYear) === String(y) ? "selected" : ""}>${y}</option>`;
+        }
+        return html;
+    }
+
+    function buildMonthYearLabel(isoStr) {
+        if (!isoStr) return "—";
+        const parts = parsePlacementIsoParts(isoStr);
+        if (!parts.year || !parts.month) return formatDate(isoStr);
+        const mObj = PLACEMENT_MONTHS.find(m => m.val === Number(parts.month));
+        const mName = mObj ? bi(mObj.id, mObj.en) : parts.month;
+        return `${mName} ${parts.year}`;
+    }
+
+    function buildPeriodDisplayLabel(startDate, endDate, isCurrent) {
+        if (!startDate) return "—";
+        const sParts = parsePlacementIsoParts(startDate);
+        const sMonthObj = PLACEMENT_MONTHS.find(m => m.val === Number(sParts.month));
+        const sMonthName = sMonthObj ? bi(sMonthObj.id, sMonthObj.en) : sParts.month;
+
+        if (isCurrent || !endDate) {
+            return `${sMonthName} ${sParts.year} – ${bi("Sekarang", "Present")}`;
+        }
+        const eParts = parsePlacementIsoParts(endDate);
+        const eMonthObj = PLACEMENT_MONTHS.find(m => m.val === Number(eParts.month));
+        const eMonthName = eMonthObj ? bi(eMonthObj.id, eMonthObj.en) : eParts.month;
+
+        if (sParts.year === eParts.year) {
+            return `${sMonthName} – ${eMonthName} ${eParts.year}`;
+        }
+        return `${sMonthName} ${sParts.year} – ${eMonthName} ${eParts.year}`;
+    }
+
+    function calcHistoryDurationLabel(startDate, endDate, isCurrent) {
+        if (!startDate) return "—";
+        const today = todayISO();
+        if (startDate > today) return bi("Belum dimulai", "Not started");
+        const effectiveEnd = (isCurrent || !endDate) ? today : endDate;
+        const label = calcPlacementSpanLabel(startDate, effectiveEnd) || "—";
+        return (isCurrent || !endDate) ? `${label} (${bi("sedang berjalan", "ongoing")})` : label;
+    }
+
+    function buildMonthOptionsOnly(selectedMonth = "") {
+        return `<option value="">${bi("Bulan", "Month")}</option>` +
+            PLACEMENT_MONTHS.map(m =>
+                `<option value="${m.val}" ${String(selectedMonth) === String(m.val) ? "selected" : ""}>${escapeHTML(bi(m.id, m.en))}</option>`
+            ).join("");
+    }
+
+    function buildPeriodYearOptions(selectedYear = "", minOffset = 35, maxOffset = 10) {
+        const curY = new Date().getFullYear();
+        let html = `<option value="">${bi("Tahun", "Year")}</option>`;
+        for (let y = curY + maxOffset; y >= curY - minOffset; y--) {
+            html += `<option value="${y}" ${String(selectedYear) === String(y) ? "selected" : ""}>${y}</option>`;
+        }
+        return html;
+    }
+
+    function validateWorkEvidenceFile(file) {
+        if (!file) return "";
+        const ext = String(file.name || "").split(".").pop().toLowerCase();
+        const okExt = ["pdf", "jpg", "jpeg", "png", "webp"].includes(ext);
+        const okMime = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type);
+        if (!okExt || (file.type && !okMime)) {
+            return bi("Format bukti tidak didukung! Gunakan PDF, JPG, PNG, atau WebP.", "Unsupported format! Use PDF, JPG, PNG, or WebP.");
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            return bi("Ukuran berkas bukti maksimal 5 MB.", "Maximum evidence file size is 5 MB.");
+        }
+        return "";
+    }
+
+    async function fetchWorkExperiences(userId) {
+        if (!supabaseClient || !userId) return [];
+        const { data, error } = await supabaseClient
+            .from("employee_work_experiences")
+            .select("*")
+            .eq("user_id", userId)
+            .order("is_current", { ascending: false })
+            .order("start_date", { ascending: false });
+        if (error) throw error;
+        return data || [];
+    }
+
+    async function fetchPlacementHistories(employeeId) {
+        if (!supabaseClient || !employeeId) return [];
+        const { data, error } = await supabaseClient
+            .from("employee_placements")
+            .select("*")
+            .eq("employee_id", employeeId)
+            .order("is_current", { ascending: false })
+            .order("start_date", { ascending: false })
+            .order("created_at", { ascending: false });
+        if (error) throw error;
+        return data || [];
+    }
+
+    async function resolveEmployeeIdForProfile(profile) {
+        if (profile?.employee_id) return profile.employee_id;
+        const emp = await fetchMyEmployeeRow(profile);
+        return emp?.id || null;
+    }
+
+    /* ---------- MODAL & RENDER: PENGALAMAN KERJA ---------- */
+    function openWorkExperienceModal({ userId, employeeId, existing = null, onSaved }) {
+        const sParts = parsePlacementIsoParts(existing?.start_date || "");
+        const eParts = parsePlacementIsoParts(existing?.end_date || "");
+        const isCurr = Boolean(existing?.is_current);
+
+        const bodyHTML = `
+            <div id="workExpModalNotice" class="hidden" style="margin-bottom:10px;"></div>
+            <form id="workExpModalForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="weCompany">${bi("Nama Perusahaan / Instansi *", "Company / Institution *")}</label>
+                        <input type="text" id="weCompany" value="${escapeHTML(existing?.company_name || "")}" placeholder="${bi("Contoh: PT Maju Bersama Nusantara", "e.g. PT Example Corp")}" required>
                     </div>
-                    <div style="flex:1;min-width:220px;">
-                        <h3 style="margin-bottom:4px;color:var(--text-strong);">${escapeHTML(name)}</h3>
-                        <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">${escapeHTML(freshProfile.email || "")} · ${escapeHTML(ROLE_NAMES[freshProfile.role] || "")}</div>
-                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                            <label class="btn btn-primary btn-sm" style="cursor:pointer;">
-                                📷 ${bi("Ganti Foto Profil", "Change Photo")}
-                                <input type="file" id="avatarUploadInput" accept="image/*" class="hidden">
-                            </label>
-                            <span class="form-hint" style="margin:0;">JPG/PNG/WebP, maks 3 MB</span>
+                    <div class="form-group">
+                        <label for="wePosition">${bi("Jabatan / Posisi *", "Position / Role *")}</label>
+                        <input type="text" id="wePosition" value="${escapeHTML(existing?.position_title || "")}" placeholder="${bi("Contoh: Supervisor Produksi", "e.g. Production Supervisor")}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>${bi("Mulai Bekerja (Bulan / Tahun) *", "Start (Month / Year) *")}</label>
+                        <div class="period-pair-grid">
+                            <select id="weStartMonth" required>${buildMonthOptionsOnly(sParts.month)}</select>
+                            <select id="weStartYear" required>${buildPeriodYearOptions(sParts.year, 40, 1)}</select>
                         </div>
                     </div>
-                    ${emp ? `
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                        <span class="badge badge-purple">${escapeHTML(getContractLabel(emp.contract_type))}</span>
-                        <span class="badge badge-blue">${bi("Masa Kerja", "Tenure")}: ${escapeHTML(calcTenure(emp.join_date))}</span>
-                        <span class="badge ${emp.bpjs_tk_status === "sudah" ? "badge-green" : "badge-gray"}">BPJS TK: ${emp.bpjs_tk_status === "sudah" ? "TKN" : bi("Belum", "No")}</span>
-                        <span class="badge ${emp.health_insurance_status === "tkn" ? "badge-green" : "badge-amber"}">${bi("Kesehatan", "Health")}: ${emp.health_insurance_status === "tkn" ? "TKN" : bi("Pribadi", "Personal")}</span>
-                    </div>` : ""}
-                </div>
-
-                <!-- BIODATA LENGKAP -->
-                <h3>${bi("Biodata Pribadi Lengkap", "Personal Biodata")}</h3>
-                <form id="profileBiodataForm">
-                    <div class="form-grid-3">
-                        <div class="form-group"><label>${bi("Nama Lengkap *", "Full Name *")}</label><input type="text" id="prName" value="${escapeHTML(freshProfile.full_name || "")}" required></div>
-                        <div class="form-group"><label>${bi("No. Telepon / WA", "Phone / WA")}</label><input type="text" id="prPhone" value="${escapeHTML(freshProfile.phone || "")}"></div>
-                        <div class="form-group"><label>Email</label><input type="email" value="${escapeHTML(freshProfile.email || "")}" disabled></div>
-                        <div class="form-group"><label>${bi("Tempat Lahir", "Place of Birth")}</label><input type="text" id="prBirthPlace" value="${escapeHTML(freshProfile.birth_place || "")}"></div>
-                        <div class="form-group"><label>${bi("Tanggal Lahir", "Date of Birth")}</label><input type="date" id="prBirthDate" value="${escapeHTML(freshProfile.birth_date || "")}"></div>
-                        <div class="form-group"><label>${bi("Agama", "Religion")}</label>
-                            <select id="prReligion">
-                                <option value="">— ${bi("Pilih Agama", "Select")} —</option>
-                                ${religions.map(r => `<option value="${r}" ${freshProfile.religion === r ? "selected" : ""}>${r}</option>`).join("")}
-                            </select>
+                    <div class="form-group">
+                        <label>${bi("Selesai Bekerja (Bulan / Tahun)", "End (Month / Year)")}</label>
+                        <div class="period-pair-grid">
+                            <select id="weEndMonth" ${isCurr ? "disabled" : ""}>${buildMonthOptionsOnly(eParts.month)}</select>
+                            <select id="weEndYear" ${isCurr ? "disabled" : ""}>${buildPeriodYearOptions(eParts.year, 40, 1)}</select>
                         </div>
-                        <div class="form-group full-width"><label>${bi("Alamat Lengkap Domisili", "Home Address")}</label><textarea id="prAddress">${escapeHTML(freshProfile.address || "")}</textarea></div>
-                        <div class="form-group full-width"><label>${bi("Riwayat Pendidikan Terakhir", "Education History")}</label><textarea id="prEdu" placeholder="Contoh: S1 Pendidikan — Universitas ... (2020)">${escapeHTML(freshProfile.education_history || "")}</textarea></div>
+                        <label class="inline-check-row" for="weIsCurrent">
+                            <input type="checkbox" id="weIsCurrent" ${isCurr ? "checked" : ""}>
+                            <span>${bi("Masih bekerja di sini (sekarang)", "Currently working here")}</span>
+                        </label>
                     </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" id="saveBiodataBtn">${bi("Simpan Biodata", "Save Biodata")}</button>
+                    <div class="form-group full-width">
+                        <label for="weDesc">${bi("Ringkasan Tugas / Tanggung Jawab (Opsional)", "Job Description (Optional)")}</label>
+                        <textarea id="weDesc" rows="3" placeholder="${bi("Jelaskan secara singkat tanggung jawab atau pencapaian utama...", "Briefly describe key responsibilities...")}">${escapeHTML(existing?.job_description || "")}</textarea>
                     </div>
-                </form>
-            </div>
-
-            <!-- UNGGAH BERKAS LAMPIRAN (KTP, KK, SIM, IJAZAH) -->
-            <div class="dashboard-panel">
-                <h3>${bi("Berkas Lampiran Pribadi (Aman & Terenkripsi Privat)", "Personal Document Uploads (Private Storage)")}</h3>
-                <p class="form-hint" style="margin-bottom:14px;">${bi("Berkas ini hanya dapat dilihat oleh Anda dan Super Admin / Manajemen di detail menu Manpower. Format: JPG/PNG/PDF, maks 5 MB.", "Visible only to you and management in Manpower details. JPG/PNG/PDF, max 5 MB.")}</p>
-                <div class="docs-grid">
-                    ${docsConfig.map(dc => {
-                        const path = freshProfile[dc.key];
-                        const url = docUrls[dc.key];
-                        const isImg = path && /\.(jpg|jpeg|png|webp|gif)$/i.test(path);
-                        return `
-                        <div class="doc-card">
-                            <div>
-                                <div class="doc-card-title">${escapeHTML(dc.label)}</div>
-                                <span class="badge ${path ? "badge-green" : "badge-gray"}" style="margin-top:4px;">${path ? bi("Sudah Diunggah", "Uploaded") : bi("Belum Ada", "Missing")}</span>
-                            </div>
-                            <div class="doc-preview-thumb">
-                                ${url ? (isImg ? `<img src="${escapeHTML(url)}" alt="${escapeHTML(dc.label)}">` : "📄 PDF Tersimpan") : bi("Belum ada file", "No file")}
-                            </div>
-                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                <label class="btn btn-primary btn-xs" style="flex:1;cursor:pointer;">
-                                    ${path ? bi("Ganti", "Replace") : bi("Unggah", "Upload")}
-                                    <input type="file" class="hidden" accept="${dc.accept}" data-doc-upload="${dc.key}">
+                    <div class="form-group full-width">
+                        <label for="weEvidence">${bi("Bukti Pengalaman Kerja (Paklaring, Surat Keterangan Kerja, SK, dll.)", "Supporting Document (Reference Letter, Certificate, etc.)")}</label>
+                        <input type="file" id="weEvidence" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+                        <div class="form-hint">${bi("Format: PDF, JPG, PNG, atau WebP (maks. 5 MB). Opsional.", "Format: PDF, JPG, PNG, or WebP (max 5 MB). Optional.")}</div>
+                        ${existing?.evidence_path ? `
+                            <div class="history-attachment-bar" style="margin-top:8px;">
+                                <span class="badge badge-blue">${/\.pdf$/i.test(existing.evidence_path) ? "PDF" : "IMG"}</span>
+                                <span style="flex:1;">${bi("Berkas saat ini", "Current file")}: <strong>${escapeHTML(existing.evidence_name || "Bukti Kerja")}</strong></span>
+                                <label class="inline-check-row" style="margin:0;color:var(--error);">
+                                    <input type="checkbox" id="weRemoveOldEvidence">
+                                    <span>${bi("Hapus bukti lama", "Remove old file")}</span>
                                 </label>
-                                ${url ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">${bi("Lihat", "View")}</a>` : ""}
-                            </div>
-                        </div>`;
-                    }).join("")}
+                            </div>` : ""}
+                    </div>
                 </div>
-            </div>
-
-            <!-- UBAH PASSWORD -->
-            <div class="dashboard-panel">
-                <h3>${bi("Ubah Password Akun", "Change Account Password")}</h3>
-                <form id="profilePwForm" style="max-width:440px;">
-                    <div class="form-group"><label>${bi("Password Baru *", "New Password *")}</label><input type="password" id="prNewPw" minlength="8" required placeholder="Minimal 8 karakter"></div>
-                    <div class="form-group"><label>${bi("Konfirmasi Password Baru *", "Confirm New Password *")}</label><input type="password" id="prConfirmPw" minlength="8" required></div>
-                    <button type="submit" class="btn btn-navy" id="savePwBtn">${bi("Perbarui Password", "Update Password")}</button>
-                </form>
-            </div>
+            </form>
         `;
 
-        // Avatar upload
-        document.getElementById("avatarUploadInput")?.addEventListener("change", async ev => {
-            const file = ev.target.files?.[0];
-            if (!file) return;
-            if (file.size > 3 * 1024 * 1024) { showNotice("profileNotice", bi("Ukuran foto maksimal 3 MB.", "Max photo size is 3 MB."), "error"); return; }
-            try {
-                const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-                const path = `${state.currentUser.id}/avatar_${Date.now()}.${ext}`;
-                await uploadFileSafe("employee-docs", path, file);
-                const { error } = await supabaseClient.from("profiles").update({ avatar_url: path }).eq("id", state.currentUser.id);
-                if (error) throw error;
-                state.currentProfile.avatar_url = path;
-                await refreshUserAvatar();
-                showToast(bi("Foto profil diperbarui!", "Profile photo updated!"), "success");
-                renderProfile(container, state.currentProfile, token);
-            } catch (err) { showNotice("profileNotice", err.message, "error"); }
+        const footerHTML = `
+            <button type="button" class="btn btn-secondary btn-sm" id="weCancelBtn">${t("common.cancel")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="weSaveBtn">${existing ? bi("Simpan Perubahan", "Save Changes") : bi("Simpan Pengalaman Kerja", "Save Experience")}</button>
+        `;
+
+        openModal(
+            existing ? bi("Edit Pengalaman Kerja", "Edit Work Experience") : bi("Tambah Pengalaman Kerja", "Add Work Experience"),
+            bodyHTML,
+            footerHTML,
+            "lg"
+        );
+
+        const currCb = document.getElementById("weIsCurrent");
+        const endMSel = document.getElementById("weEndMonth");
+        const endYSel = document.getElementById("weEndYear");
+        currCb?.addEventListener("change", () => {
+            const checked = Boolean(currCb.checked);
+            if (endMSel) { endMSel.disabled = checked; if (checked) endMSel.value = ""; }
+            if (endYSel) { endYSel.disabled = checked; if (checked) endYSel.value = ""; }
         });
 
-        // Document uploads (KTP/KK/SIM/Ijazah)
-        container.querySelectorAll("[data-doc-upload]").forEach(inp => {
-            inp.addEventListener("change", async () => {
-                const file = inp.files?.[0];
-                if (!file) return;
-                if (file.size > 5 * 1024 * 1024) { showNotice("profileNotice", bi("Ukuran berkas maksimal 5 MB.", "Max file size is 5 MB."), "error"); return; }
-                const key = inp.dataset.docUpload;
-                const docLabel = key.replace("_path", "");
-                try {
-                    showToast(bi(`Mengunggah ${docLabel.toUpperCase()}...`, `Uploading ${docLabel.toUpperCase()}...`), "info");
-                    const ext = (file.name.split(".").pop() || "pdf").toLowerCase();
-                    const path = `${state.currentUser.id}/${docLabel}_${Date.now()}.${ext}`;
-                    await uploadFileSafe("employee-docs", path, file);
-                    const { error } = await supabaseClient.from("profiles").update({ [key]: path }).eq("id", state.currentUser.id);
-                    if (error) throw error;
-                    state.currentProfile[key] = path;
-                    showToast(bi(`${docLabel.toUpperCase()} berhasil diunggah.`, `${docLabel.toUpperCase()} uploaded.`), "success");
-                    renderProfile(container, state.currentProfile, token);
-                } catch (err) { showNotice("profileNotice", err.message, "error"); }
+        document.getElementById("weCancelBtn")?.addEventListener("click", closeModal);
+        document.getElementById("weSaveBtn")?.addEventListener("click", async () => {
+            showNotice("workExpModalNotice", "");
+            const companyName = (document.getElementById("weCompany")?.value || "").trim();
+            const positionTitle = (document.getElementById("wePosition")?.value || "").trim();
+            const sM = document.getElementById("weStartMonth")?.value || "";
+            const sY = document.getElementById("weStartYear")?.value || "";
+            const isCurrent = Boolean(currCb?.checked);
+            const eM = endMSel?.value || "";
+            const eY = endYSel?.value || "";
+            const desc = (document.getElementById("weDesc")?.value || "").trim() || null;
+            const file = document.getElementById("weEvidence")?.files?.[0] || null;
+            const removeOld = Boolean(document.getElementById("weRemoveOldEvidence")?.checked);
+
+            if (!companyName || !positionTitle) {
+                showNotice("workExpModalNotice", bi("Nama perusahaan dan jabatan wajib diisi.", "Company name and position are required."), "error");
+                return;
+            }
+            if (!sM || !sY) {
+                showNotice("workExpModalNotice", bi("Pilih bulan dan tahun mulai bekerja.", "Select start month and year."), "error");
+                return;
+            }
+            const startDate = buildPlacementIsoDate(sY, sM, 1);
+            let endDate = null;
+            if (!isCurrent) {
+                if (!eM || !eY) {
+                    showNotice("workExpModalNotice", bi("Pilih bulan dan tahun selesai, atau centang \"Masih bekerja di sini\".", "Select end month/year or check currently working."), "error");
+                    return;
+                }
+                const lastDay = getPlacementDaysInMonth(Number(eY), Number(eM));
+                endDate = buildPlacementIsoDate(eY, eM, lastDay);
+                if (endDate < startDate) {
+                    showNotice("workExpModalNotice", bi("Periode selesai tidak boleh lebih awal dari periode mulai.", "End period cannot precede start period."), "error");
+                    return;
+                }
+            }
+
+            const fileErr = validateWorkEvidenceFile(file);
+            if (fileErr) {
+                showNotice("workExpModalNotice", fileErr, "error");
+                return;
+            }
+
+            setButtonLoading("weSaveBtn", true, bi("Menyimpan...", "Saving..."), bi("Simpan", "Save"));
+            try {
+                let evPath = removeOld ? null : (existing?.evidence_path || null);
+                let evName = removeOld ? null : (existing?.evidence_name || null);
+                let evType = removeOld ? null : (existing?.evidence_type || null);
+                const oldPathToRemove = (removeOld || file) && existing?.evidence_path ? existing.evidence_path : null;
+
+                if (file) {
+                    const ext = String(file.name.split(".").pop() || "bin").toLowerCase();
+                    const contentType = ext === "pdf" ? "application/pdf" : (file.type || `image/${ext === "jpg" ? "jpeg" : ext}`);
+                    const newPath = `${userId}/work-exp/exp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+                    const { error: upErr } = await supabaseClient.storage
+                        .from("employee-docs")
+                        .upload(newPath, file, { upsert: true, contentType });
+                    if (upErr) throw upErr;
+                    evPath = newPath;
+                    evName = file.name;
+                    evType = contentType;
+                }
+
+                const payload = {
+                    user_id: userId,
+                    employee_id: employeeId || null,
+                    company_name: companyName,
+                    position_title: positionTitle,
+                    start_date: startDate,
+                    end_date: isCurrent ? null : endDate,
+                    is_current: isCurrent,
+                    job_description: desc,
+                    evidence_path: evPath,
+                    evidence_name: evName,
+                    evidence_type: evType,
+                    updated_at: new Date().toISOString()
+                };
+
+                const res = existing?.id
+                    ? await supabaseClient.from("employee_work_experiences").update(payload).eq("id", existing.id)
+                    : await supabaseClient.from("employee_work_experiences").insert(payload);
+                if (res.error) throw res.error;
+
+                if (oldPathToRemove && oldPathToRemove !== evPath) {
+                    await supabaseClient.storage.from("employee-docs").remove([oldPathToRemove]);
+                }
+
+                await logActivity("Profil", `${existing ? "Memperbarui" : "Menambahkan"} pengalaman kerja di ${companyName}`);
+                closeModal();
+                showToast(bi("Pengalaman kerja berhasil disimpan.", "Work experience saved."), "success");
+                if (typeof onSaved === "function") await onSaved();
+            } catch (err) {
+                setButtonLoading("weSaveBtn", false, "...", bi("Simpan", "Save"));
+                showNotice("workExpModalNotice", err.message || bi("Gagal menyimpan pengalaman kerja.", "Failed to save work experience."), "error");
+            }
+        });
+}
+
+    async function renderWorkExperiencesBlock(containerEl, { userId, employeeId = null, canEdit = false, onChanged = null }) {
+        if (!containerEl) return;
+        containerEl.innerHTML = `<div class="empty-state">${t("common.loading")}</div>`;
+
+        let rows = [];
+        try {
+            rows = await fetchWorkExperiences(userId);
+        } catch (err) {
+            containerEl.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message)}</div>`;
+            return;
+        }
+
+        const signedMap = new Map();
+        await Promise.all(rows.map(async r => {
+            if (r.evidence_path) {
+                const url = await getSignedUrl("employee-docs", r.evidence_path, 3600);
+                if (url) signedMap.set(r.id, url);
+            }
+        }));
+
+        if (!rows.length) {
+            containerEl.innerHTML = `<div class="empty-state">${bi("Belum ada data pengalaman kerja yang ditambahkan.", "No work experience added yet.")}</div>`;
+            return;
+        }
+
+        containerEl.innerHTML = `<div class="history-list">
+            ${rows.map(r => {
+                const periodLabel = buildPeriodDisplayLabel(r.start_date, r.end_date, r.is_current);
+                const durationLabel = calcHistoryDurationLabel(r.start_date, r.end_date, r.is_current);
+                const url = signedMap.get(r.id) || "";
+                const isPdf = String(r.evidence_type || "").includes("pdf") || /\.pdf$/i.test(String(r.evidence_path || ""));
+                return `
+                    <article class="history-card is-work ${r.is_current ? "is-current" : ""}">
+                        <div class="history-card-top">
+                            <div>
+                                <h5 class="history-card-title">${escapeHTML(r.position_title)}</h5>
+                                <div class="history-card-sub">${escapeHTML(r.company_name)}</div>
+                            </div>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                <span class="badge ${r.is_current ? "badge-green" : "badge-gray"}">${r.is_current ? bi("Sedang Berjalan", "Current") : bi("Selesai", "Completed")}</span>
+                                ${canEdit ? `
+                                    <button type="button" class="btn btn-secondary btn-xs" data-we-edit="${escapeHTML(r.id)}">${t("common.edit")}</button>
+                                    <button type="button" class="btn btn-danger btn-xs" data-we-del="${escapeHTML(r.id)}">${t("common.delete")}</button>
+                                ` : ""}
+                            </div>
+                        </div>
+                        <div class="history-meta-row">
+                            <span>${bi("Periode", "Period")}: <strong>${escapeHTML(periodLabel)}</strong></span>
+                            <span>${bi("Lama Kerja", "Duration")}: <strong>${escapeHTML(durationLabel)}</strong></span>
+                        </div>
+                        ${r.job_description ? `<div class="history-desc">${nl2brEscaped(r.job_description)}</div>` : ""}
+                        ${url ? `
+                            <div class="history-attachment-bar">
+                                <span class="badge ${isPdf ? "badge-red" : "badge-blue"}">${isPdf ? "PDF" : "IMG"}</span>
+                                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(r.evidence_name || "Bukti Pengalaman Kerja")}</span>
+                                ${isPdf
+                                    ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="btn btn-navy btn-xs">${bi("Lihat / Unduh", "View / Download")}</a>`
+                                    : `<button type="button" class="btn btn-navy btn-xs" data-we-lb="${escapeHTML(url)}" data-cap="${escapeHTML(r.evidence_name || r.company_name)}">${bi("Lihat Bukti", "View")}</button>`}
+                            </div>` : `<div class="form-hint" style="margin:0;">${bi("Tidak ada bukti lampiran (paklaring/SK) terunggah.", "No supporting document uploaded.")}</div>`}
+                    </article>`;
+            }).join("")}
+        </div>`;
+
+        containerEl.querySelectorAll("[data-we-lb]").forEach(btn => {
+            btn.addEventListener("click", () => openLightbox(btn.dataset.weLb, btn.dataset.cap));
+        });
+        if (!canEdit) return;
+
+        containerEl.querySelectorAll("[data-we-edit]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const row = rows.find(x => x.id === btn.dataset.weEdit);
+                if (row) openWorkExperienceModal({ userId, employeeId, existing: row, onSaved: () => {
+                    renderWorkExperiencesBlock(containerEl, { userId, employeeId, canEdit, onChanged });
+                    if (typeof onChanged === "function") onChanged();
+                }});
             });
         });
-
-        // Biodata save
-        document.getElementById("profileBiodataForm")?.addEventListener("submit", async ev => {
-            ev.preventDefault();
-            showNotice("profileNotice", "");
-            const payload = {
-                full_name: document.getElementById("prName").value.trim(),
-                phone: document.getElementById("prPhone").value.trim() || null,
-                birth_place: document.getElementById("prBirthPlace").value.trim() || null,
-                birth_date: document.getElementById("prBirthDate").value || null,
-                religion: document.getElementById("prReligion").value || null,
-                address: document.getElementById("prAddress").value.trim() || null,
-                education_history: document.getElementById("prEdu").value.trim() || null
-            };
-            setButtonLoading("saveBiodataBtn", true, "...", bi("Simpan Biodata", "Save Biodata"));
-            const { error } = await supabaseClient.from("profiles").update(payload).eq("id", state.currentUser.id);
-            setButtonLoading("saveBiodataBtn", false, "...", bi("Simpan Biodata", "Save Biodata"));
-            if (error) { showNotice("profileNotice", error.message, "error"); return; }
-            state.currentProfile = Object.assign({}, state.currentProfile, payload);
-            updateAvatarElements();
-            showNotice("profileNotice", bi("Biodata berhasil diperbarui.", "Biodata saved."), "success");
-        });
-
-        // Change password
-        document.getElementById("profilePwForm")?.addEventListener("submit", async ev => {
-            ev.preventDefault();
-            const np = document.getElementById("prNewPw").value;
-            const cp = document.getElementById("prConfirmPw").value;
-            if (np.length < 8) { showNotice("profileNotice", bi("Password minimal 8 karakter.", "Minimum 8 characters."), "error"); return; }
-            if (np !== cp) { showNotice("profileNotice", bi("Konfirmasi password tidak cocok.", "Passwords do not match."), "error"); return; }
-            setButtonLoading("savePwBtn", true, "...", bi("Perbarui Password", "Update Password"));
-            const { error } = await supabaseClient.auth.updateUser({ password: np });
-            setButtonLoading("savePwBtn", false, "...", bi("Perbarui Password", "Update Password"));
-            if (error) { showNotice("profileNotice", translateAuthError(error.message), "error"); return; }
-            ev.target.reset();
-            showNotice("profileNotice", bi("Password berhasil diperbarui.", "Password updated."), "success");
+        containerEl.querySelectorAll("[data-we-del]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const row = rows.find(x => x.id === btn.dataset.weDel);
+                if (!row) return;
+                if (!confirm(bi(`Hapus pengalaman kerja di "${row.company_name}"?`, `Delete work experience at "${row.company_name}"?`))) return;
+                const { error } = await supabaseClient.from("employee_work_experiences").delete().eq("id", row.id);
+                if (error) { showToast(error.message, "error"); return; }
+                if (row.evidence_path) {
+                    await supabaseClient.storage.from("employee-docs").remove([row.evidence_path]);
+                }
+                showToast(bi("Pengalaman kerja berhasil dihapus.", "Work experience deleted."), "success");
+                await renderWorkExperiencesBlock(containerEl, { userId, employeeId, canEdit, onChanged });
+                if (typeof onChanged === "function") onChanged();
+            });
         });
     }
 
+    /* ---------- MODAL & RENDER: RIWAYAT PENEMPATAN (KHUSUS SUPER ADMIN UNTUK UBAH) ---------- */
+    function openPlacementHistoryModal({ employeeId, employeeName = "", existing = null, onSaved }) {
+        if (!isSuperAdmin(state.currentProfile?.role)) {
+            showToast(bi("Riwayat penempatan hanya dapat diubah oleh Super Admin.", "Only Super Admin can update placement history."), "error");
+            return;
+        }
+        const regions = getPlacementRegionsData();
+        const sParts = parsePlacementIsoParts(existing?.start_date || "");
+        const eParts = parsePlacementIsoParts(existing?.end_date || "");
+        const isCurr = Boolean(existing?.is_current);
+        const existingPos = String(existing?.position_title || "").trim();
+        const inPreset = existingPos && PLACEMENT_POSITION_OPTIONS.includes(existingPos);
+        const existingReg = String(existing?.region_name || "").trim();
+        const existingProv = existing?.province_name || (existingReg && window.REGION_TO_PROVINCE?.[existingReg]) || "";
+
+        const bodyHTML = `
+            <div id="phModalNotice" class="hidden" style="margin-bottom:10px;"></div>
+            <form id="phModalForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="phProvince">${bi("Filter Provinsi (Opsional)", "Filter Province (Optional)")}</label>
+                        <select id="phProvince">
+                            <option value="">— ${bi("Semua Provinsi", "All Provinces")} —</option>
+                            ${regions.map(g => `<option value="${escapeHTML(g.province)}" ${g.province === existingProv ? "selected" : ""}>${escapeHTML(g.province)}</option>`).join("")}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="phSearchRegion">${bi("Cari Kabupaten / Kota", "Search Regency / City")}</label>
+                        <input type="search" id="phSearchRegion" placeholder="${bi("Contoh: Palembang, Yogyakarta, Bandung...", "e.g. Palembang, Yogyakarta...")}">
+                    </div>
+                    <div class="form-group">
+                        <label for="phRegion">${bi("Kabupaten / Kota Penempatan *", "Regency / City *")}</label>
+                        <select id="phRegion" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="phPosSelect">${bi("Bertugas Sebagai (Jabatan) *", "Position / Role *")}</label>
+                        <select id="phPosSelect" required>
+                            <option value="">— ${bi("Pilih Jabatan", "Select Position")} —</option>
+                            ${PLACEMENT_POSITION_OPTIONS.map(p => `<option value="${escapeHTML(p)}" ${inPreset && existingPos === p ? "selected" : ""}>${escapeHTML(p)}</option>`).join("")}
+                            <option value="__custom__" ${existingPos && !inPreset ? "selected" : ""}>${bi("+ Lainnya (tulis manual)", "+ Other (custom)")}</option>
+                        </select>
+                        <input type="text" id="phPosCustom" class="${existingPos && !inPreset ? "" : "hidden"}" value="${!inPreset ? escapeHTML(existingPos) : ""}" placeholder="${bi("Tulis jabatan penempatan...", "Enter position...")}" style="margin-top:8px;">
+                    </div>
+                    <div class="form-group">
+                        <label>${bi("Mulai Penempatan (Bulan / Tahun) *", "Start (Month / Year) *")}</label>
+                        <div class="period-pair-grid">
+                            <select id="phStartMonth" required>${buildMonthOptionsOnly(sParts.month)}</select>
+                            <select id="phStartYear" required>${buildPeriodYearOptions(sParts.year, 25, 10)}</select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>${bi("Akhir Penempatan (Bulan / Tahun)", "End (Month / Year)")}</label>
+                        <div class="period-pair-grid">
+                            <select id="phEndMonth" ${isCurr ? "disabled" : ""}>${buildMonthOptionsOnly(eParts.month)}</select>
+                            <select id="phEndYear" ${isCurr ? "disabled" : ""}>${buildPeriodYearOptions(eParts.year, 25, 10)}</select>
+                        </div>
+                        <label class="inline-check-row" for="phIsCurrent">
+                            <input type="checkbox" id="phIsCurrent" ${isCurr ? "checked" : ""}>
+                            <span>${bi("Sampai sekarang (Sedang Berjalan)", "Until present (Ongoing)")}</span>
+                        </label>
+                    </div>
+                    <div class="form-group full-width">
+                        <label for="phNotes">${bi("Catatan Penugasan (Opsional)", "Notes (Optional)")}</label>
+                        <input type="text" id="phNotes" value="${escapeHTML(existing?.notes || "")}" placeholder="${bi("Nomor SK mutasi / keterangan tambahan", "Assignment letter ref / notes")}">
+                    </div>
+                </div>
+                <div class="placement-preview-bar" id="phPreviewBar" style="margin-top:12px;"></div>
+            </form>
+        `;
+
+        const footerHTML = `
+            <button type="button" class="btn btn-secondary btn-sm" id="phCancelBtn">${t("common.cancel")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="phSaveBtn">${existing ? bi("Simpan Perubahan", "Save Changes") : bi("Simpan Riwayat Penempatan", "Save Placement")}</button>
+        `;
+
+        openModal(
+            `${existing ? bi("Edit", "Edit") : bi("Tambah", "Add")} ${bi("Riwayat Penempatan", "Placement History")}${employeeName ? ` — ${employeeName}` : ""}`,
+            bodyHTML,
+            footerHTML,
+            "lg"
+        );
+
+        const provEl = document.getElementById("phProvince");
+        const searchEl = document.getElementById("phSearchRegion");
+        const regEl = document.getElementById("phRegion");
+        const posSel = document.getElementById("phPosSelect");
+        const posCustom = document.getElementById("phPosCustom");
+        const currCb = document.getElementById("phIsCurrent");
+        const eMEl = document.getElementById("phEndMonth");
+        const eYEl = document.getElementById("phEndYear");
+
+        function fillPhRegions(keepVal = "") {
+            const pf = provEl?.value || "";
+            const q = (searchEl?.value || "").trim().toLowerCase();
+            const cur = keepVal || regEl?.value || "";
+            const groups = regions
+                .filter(g => !pf || g.province === pf)
+                .map(g => ({ province: g.province, items: g.items.filter(n => !q || n.toLowerCase().includes(q) || g.province.toLowerCase().includes(q)) }))
+                .filter(g => g.items.length > 0);
+            let html = `<option value="">— ${bi("Pilih Kabupaten / Kota", "Select Regency / City")} —</option>`;
+            groups.forEach(g => {
+                html += `<optgroup label="${escapeHTML(g.province)}">` +
+                    g.items.map(n => `<option value="${escapeHTML(n)}" ${n === cur ? "selected" : ""}>${escapeHTML(n)}</option>`).join("") +
+                    `</optgroup>`;
+            });
+            if (cur && !groups.some(g => g.items.includes(cur))) {
+                html += `<option value="${escapeHTML(cur)}" selected>${escapeHTML(cur)}</option>`;
+            }
+            if (regEl) regEl.innerHTML = html;
+        }
+
+        function updatePhPreview() {
+            const bar = document.getElementById("phPreviewBar");
+            if (!bar) return;
+            const reg = regEl?.value || "";
+            const pos = posSel?.value === "__custom__" ? (posCustom?.value || "").trim() : (posSel?.value || "");
+            const sM = document.getElementById("phStartMonth")?.value || "";
+            const sY = document.getElementById("phStartYear")?.value || "";
+            const isC = Boolean(currCb?.checked);
+            const eM = eMEl?.value || "";
+            const eY = eYEl?.value || "";
+            if (!sM || !sY) {
+                bar.innerHTML = `<span class="badge badge-gray">${bi("Pratinjau", "Preview")}</span><span class="form-hint" style="margin:0;">${bi("Lengkapi kab/kota, jabatan, dan periode.", "Complete city, role, and period.")}</span>`;
+                return;
+            }
+            const sIso = buildPlacementIsoDate(sY, sM, 1);
+            const eIso = (!isC && eM && eY) ? buildPlacementIsoDate(eY, eM, getPlacementDaysInMonth(Number(eY), Number(eM))) : null;
+            if (!isC && eIso && eIso < sIso) {
+                bar.innerHTML = `<span class="badge badge-red">${bi("Periode Tidak Valid", "Invalid Period")}</span><span class="form-hint" style="margin:0;color:var(--error);">${bi("Periode selesai mendahului mulai.", "End date precedes start date.")}</span>`;
+                return;
+            }
+            const pText = buildPeriodDisplayLabel(sIso, eIso, isC);
+            const dText = (isC || eIso) ? calcHistoryDurationLabel(sIso, eIso, isC) : "—";
+            bar.innerHTML = `
+                <span class="badge ${isC ? "badge-green" : "badge-gray"}">${isC ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Ended")}</span>
+                <span class="placement-preview-text">${escapeHTML(pText)} (<strong>${escapeHTML(dText)}</strong>) ${pos ? `· ${escapeHTML(pos)}` : ""} ${reg ? `di <strong>${escapeHTML(reg)}</strong>` : ""}</span>
+            `;
+        }
+
+        fillPhRegions(existingReg);
+        updatePhPreview();
+
+        provEl?.addEventListener("change", () => { fillPhRegions(""); updatePhPreview(); });
+        searchEl?.addEventListener("input", () => fillPhRegions(""));
+        regEl?.addEventListener("change", updatePhPreview);
+        posSel?.addEventListener("change", () => {
+            posCustom?.classList.toggle("hidden", posSel.value !== "__custom__");
+            if (posSel.value === "__custom__") posCustom?.focus();
+            updatePhPreview();
+        });
+        posCustom?.addEventListener("input", updatePhPreview);
+        currCb?.addEventListener("change", () => {
+            const c = Boolean(currCb.checked);
+            if (eMEl) { eMEl.disabled = c; if (c) eMEl.value = ""; }
+            if (eYEl) { eYEl.disabled = c; if (c) eYEl.value = ""; }
+            updatePhPreview();
+        });
+        ["phStartMonth", "phStartYear", "phEndMonth", "phEndYear"].forEach(id => {
+            document.getElementById(id)?.addEventListener("change", updatePhPreview);
+        });
+
+        document.getElementById("phCancelBtn")?.addEventListener("click", closeModal);
+        document.getElementById("phSaveBtn")?.addEventListener("click", async () => {
+            showNotice("phModalNotice", "");
+            const regionName = (regEl?.value || "").trim();
+            const positionTitle = posSel?.value === "__custom__" ? (posCustom?.value || "").trim() : (posSel?.value || "").trim();
+            const sM = document.getElementById("phStartMonth")?.value || "";
+            const sY = document.getElementById("phStartYear")?.value || "";
+            const isCurrent = Boolean(currCb?.checked);
+            const eM = eMEl?.value || "";
+            const eY = eYEl?.value || "";
+            const notes = (document.getElementById("phNotes")?.value || "").trim() || null;
+
+            if (!regionName) { showNotice("phModalNotice", bi("Pilih Kabupaten / Kota penempatan.", "Select regency / city."), "error"); return; }
+            if (!positionTitle) { showNotice("phModalNotice", bi("Pilih atau isi jabatan penempatan.", "Select or enter position."), "error"); return; }
+            if (!sM || !sY) { showNotice("phModalNotice", bi("Pilih bulan dan tahun mulai penempatan.", "Select start month and year."), "error"); return; }
+
+            const startDate = buildPlacementIsoDate(sY, sM, 1);
+            let endDate = null;
+            if (!isCurrent) {
+                if (!eM || !eY) {
+                    showNotice("phModalNotice", bi("Pilih bulan dan tahun akhir, atau centang \"Sampai sekarang (Sedang Berjalan)\".", "Select end period or check ongoing."), "error");
+                    return;
+                }
+                endDate = buildPlacementIsoDate(eY, eM, getPlacementDaysInMonth(Number(eY), Number(eM)));
+                if (endDate < startDate) {
+                    showNotice("phModalNotice", bi("Periode akhir tidak boleh lebih awal dari periode mulai.", "End period cannot precede start period."), "error");
+                    return;
+                }
+            }
+
+            const provinceName = (window.REGION_TO_PROVINCE?.[regionName]) || (provEl?.value || null);
+            const payload = {
+                employee_id: employeeId,
+                region_name: regionName,
+                province_name: provinceName,
+                position_title: positionTitle,
+                start_date: startDate,
+                end_date: isCurrent ? null : endDate,
+                is_current: isCurrent,
+                notes,
+                updated_by: state.currentUser?.id || null,
+                updated_at: new Date().toISOString()
+            };
+            if (!existing?.id) payload.created_by = state.currentUser?.id || null;
+
+            setButtonLoading("phSaveBtn", true, bi("Menyimpan...", "Saving..."), bi("Simpan", "Save"));
+            const res = existing?.id
+                ? await supabaseClient.from("employee_placements").update(payload).eq("id", existing.id)
+                : await supabaseClient.from("employee_placements").insert(payload);
+
+            if (res.error) {
+                setButtonLoading("phSaveBtn", false, "...", bi("Simpan", "Save"));
+                showNotice("phModalNotice", res.error.message, "error");
+                return;
+            }
+
+            await logActivity("Penempatan", `${existing ? "Memperbarui" : "Menambahkan"} riwayat penempatan ${employeeName || employeeId}: ${positionTitle} di ${regionName}`);
+            closeModal();
+            showToast(bi("Riwayat penempatan berhasil disimpan.", "Placement history saved."), "success");
+            if (typeof onSaved === "function") await onSaved();
+        });
+}
+
+    async function renderPlacementHistoryBlock(containerEl, { employeeId, employeeName = "", allowManage = false, onChanged = null }) {
+        if (!containerEl) return;
+        if (!employeeId) {
+            containerEl.innerHTML = `<div class="empty-state">${bi("Akun ini belum tertaut ke data karyawan di Management Manpower, sehingga riwayat penempatan belum dapat dicatat.", "Account not linked to a Manpower record yet.")}</div>`;
+            return;
+        }
+        containerEl.innerHTML = `<div class="empty-state">${t("common.loading")}</div>`;
+
+        let rows = [];
+        try {
+            rows = await fetchPlacementHistories(employeeId);
+        } catch (err) {
+            containerEl.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message)}</div>`;
+            return;
+        }
+
+        const canMutate = Boolean(allowManage && isSuperAdmin(state.currentProfile?.role));
+        if (!rows.length) {
+            containerEl.innerHTML = `<div class="empty-state">${bi("Belum ada riwayat penempatan yang tercatat.", "No placement history recorded yet.")}</div>`;
+            return;
+        }
+
+        containerEl.innerHTML = `<div class="history-list">
+            ${rows.map((r, idx) => {
+                const prov = r.province_name || window.REGION_TO_PROVINCE?.[r.region_name] || "";
+                const periodLabel = buildPeriodDisplayLabel(r.start_date, r.end_date, r.is_current);
+                const durationLabel = calcHistoryDurationLabel(r.start_date, r.end_date, r.is_current);
+                return `
+                    <article class="history-card ${r.is_current ? "is-current" : ""}">
+                        <div class="history-card-top">
+                            <div>
+                                <h5 class="history-card-title">${escapeHTML(r.region_name)}${prov ? ` <span style="font-weight:500;font-size:12px;color:var(--muted);">(${escapeHTML(prov)})</span>` : ""}</h5>
+                                <div class="history-card-sub">${bi("Bertugas sebagai", "Role")}: <strong style="color:var(--text-strong);">${escapeHTML(r.position_title)}</strong></div>
+                            </div>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                <span class="badge ${r.is_current ? "badge-green" : "badge-gray"}">${r.is_current ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Completed")}</span>
+                                ${canMutate ? `
+                                    <button type="button" class="btn btn-secondary btn-xs" data-ph-edit="${escapeHTML(r.id)}">${t("common.edit")}</button>
+                                    <button type="button" class="btn btn-danger btn-xs" data-ph-del="${escapeHTML(r.id)}">${t("common.delete")}</button>
+                                ` : ""}
+                            </div>
+                        </div>
+                        <div class="history-meta-row">
+                            <span>${bi("Periode", "Period")}: <strong>${escapeHTML(periodLabel)}</strong></span>
+                            <span>${bi("Lama Tugas", "Duration")}: <strong>${escapeHTML(durationLabel)}</strong></span>
+                        </div>
+                        ${r.notes ? `<div class="history-desc">${bi("Catatan", "Notes")}: ${escapeHTML(r.notes)}</div>` : ""}
+                    </article>`;
+            }).join("")}
+        </div>`;
+
+        if (!canMutate) return;
+        containerEl.querySelectorAll("[data-ph-edit]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const row = rows.find(x => x.id === btn.dataset.phEdit);
+                if (row) openPlacementHistoryModal({
+                    employeeId,
+                    employeeName,
+                    existing: row,
+                    onSaved: async () => {
+                        if (typeof onChanged === "function") await onChanged();
+                        else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, onChanged });
+                    }
+                });
+            });
+        });
+        containerEl.querySelectorAll("[data-ph-del]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const row = rows.find(x => x.id === btn.dataset.phDel);
+                if (!row) return;
+                if (!confirm(bi(`Hapus riwayat penempatan "${row.region_name}" (${row.position_title})?`, `Delete placement "${row.region_name}"?`))) return;
+                const { error } = await supabaseClient.from("employee_placements").delete().eq("id", row.id);
+                if (error) { showToast(error.message, "error"); return; }
+                await logActivity("Penempatan", `Menghapus riwayat penempatan ${employeeName || employeeId}: ${row.region_name}`);
+                showToast(bi("Riwayat penempatan dihapus.", "Placement history deleted."), "success");
+                if (typeof onChanged === "function") await onChanged();
+                else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, onChanged });
+            });
+        });
+}
+  
+    async function renderProfile(container, profile, token) {
+    renderLoading(container, t("nav.profile"));
+
+    const [empRes, freshProfRes] = await Promise.allSettled([
+        profile.employee_id
+            ? supabaseClient.from("employees").select("*").eq("id", profile.employee_id).maybeSingle()
+            : Promise.resolve({ data: null }),
+        supabaseClient.from("profiles").select("*").eq("id", state.currentUser.id).single()
+    ]);
+    if (token !== state.activePageToken) return;
+
+    const freshProfile = (freshProfRes.status === "fulfilled" && freshProfRes.value.data) ? freshProfRes.value.data : profile;
+    state.currentProfile = Object.assign({}, state.currentProfile, freshProfile);
+
+    let emp = (empRes.status === "fulfilled" && empRes.value.data) ? empRes.value.data : null;
+    if (!emp && freshProfile.email) {
+        const { data: empByEmail } = await supabaseClient
+            .from("employees")
+            .select("*")
+            .ilike("email", freshProfile.email)
+            .maybeSingle();
+        if (token !== state.activePageToken) return;
+        if (empByEmail) emp = empByEmail;
+    }
+
+    await refreshUserAvatar();
+    if (token !== state.activePageToken) return;
+
+    const docsConfig = [
+        { key: "ktp_path", label: "KTP", accept: "image/*,.pdf" },
+        { key: "kk_path", label: "KK (Kartu Keluarga)", accept: "image/*,.pdf" },
+        { key: "sim_path", label: "SIM", accept: "image/*,.pdf" },
+        { key: "ijazah_path", label: bi("Ijazah Terakhir", "Latest Diploma"), accept: "image/*,.pdf" }
+    ];
+    const docUrls = {};
+    for (const dc of docsConfig) {
+        docUrls[dc.key] = freshProfile[dc.key] ? await getSignedUrl("employee-docs", freshProfile[dc.key]) : null;
+    }
+    if (token !== state.activePageToken) return;
+
+    const religions = ["Islam", "Kristen Protestan", "Katolik", "Hindu", "Buddha", "Konghucu", "Lainnya"];
+    const educationLevels = [
+        "SD / Sederajat",
+        "SMP / Sederajat",
+        "SMA / SMK / Sederajat",
+        "D1 / Diploma I",
+        "D2 / Diploma II",
+        "D3 / Diploma III",
+        "D4 / Sarjana Terapan",
+        "S1 / Sarjana",
+        "S2 / Magister",
+        "S3 / Doktor",
+        "Lainnya"
+    ];
+    const savedLastEdu = String(freshProfile.last_education || "").trim();
+    const hasLegacyEduOnly = Boolean(
+        !savedLastEdu &&
+        !freshProfile.education_grad_year &&
+        !freshProfile.education_major &&
+        !freshProfile.education_institution &&
+        freshProfile.education_history
+    );
+    const curYear = new Date().getFullYear();
+    const name = getDisplayName(freshProfile);
+    const resolvedEmployeeId = emp?.id || freshProfile.employee_id || null;
+
+    container.innerHTML = `
+        <div class="page-heading">
+            <div><h2>${t("nav.profile")}</h2><p>${bi("Kelola foto profil, biodata lengkap, pendidikan terakhir, riwayat penempatan, pengalaman kerja, lampiran dokumen pribadi, dan kata sandi.", "Manage your photo, biodata, latest education, placement history, work experience, personal documents, and password.")}</p></div>
+        </div>
+        <div id="profileNotice" class="hidden"></div>
+
+        <!-- FOTO PROFIL & INFO KEPEGAWAIAN -->
+        <div class="dashboard-panel">
+            <div class="profile-hero">
+                <div class="profile-photo-box" id="profilePhotoPreview">
+                    ${state.currentAvatarUrl ? `<img src="${escapeHTML(state.currentAvatarUrl)}" alt="${escapeHTML(name)}">` : escapeHTML(name.charAt(0).toUpperCase())}
+                </div>
+                <div style="flex:1;min-width:220px;">
+                    <h3 style="margin-bottom:4px;color:var(--text-strong);">${escapeHTML(name)}</h3>
+                    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">${escapeHTML(freshProfile.email || "")} · ${escapeHTML(ROLE_NAMES[freshProfile.role] || "")}</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                            📷 ${bi("Ganti Foto Profil", "Change Photo")}
+                            <input type="file" id="avatarUploadInput" accept="image/*" class="hidden">
+                        </label>
+                        <span class="form-hint" style="margin:0;">JPG/PNG/WebP, maks 3 MB</span>
+                    </div>
+                </div>
+                ${emp ? `
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <span class="badge badge-purple">${escapeHTML(getContractLabel(emp.contract_type))}</span>
+                    <span class="badge badge-blue">${bi("Masa Kerja", "Tenure")}: ${escapeHTML(calcTenure(emp.join_date))}</span>
+                    <span class="badge ${emp.bpjs_tk_status === "sudah" ? "badge-green" : "badge-gray"}">BPJS TK: ${emp.bpjs_tk_status === "sudah" ? "TKN" : bi("Belum", "No")}</span>
+                    <span class="badge ${emp.health_insurance_status === "tkn" ? "badge-green" : "badge-amber"}">${bi("Kesehatan", "Health")}: ${emp.health_insurance_status === "tkn" ? "TKN" : bi("Pribadi", "Personal")}</span>
+                </div>` : ""}
+            </div>
+
+                <!-- BIODATA LENGKAP -->
+                <h3>${bi("Biodata Pribadi Lengkap", "Personal Biodata")}</h3>
+            <form id="profileBiodataForm">
+                <div class="form-grid-3">
+                    <div class="form-group"><label>${bi("Nama Lengkap *", "Full Name *")}</label><input type="text" id="prName" value="${escapeHTML(freshProfile.full_name || "")}" required></div>
+                    <div class="form-group"><label>${bi("No. Telepon / WA", "Phone / WA")}</label><input type="text" id="prPhone" value="${escapeHTML(freshProfile.phone || "")}"></div>
+                    <div class="form-group"><label>Email</label><input type="email" value="${escapeHTML(freshProfile.email || "")}" disabled></div>
+                    <div class="form-group"><label>${bi("Tempat Lahir", "Place of Birth")}</label><input type="text" id="prBirthPlace" value="${escapeHTML(freshProfile.birth_place || "")}"></div>
+                    <div class="form-group"><label>${bi("Tanggal Lahir", "Date of Birth")}</label><input type="date" id="prBirthDate" value="${escapeHTML(freshProfile.birth_date || "")}"></div>
+                    <div class="form-group"><label>${bi("Agama", "Religion")}</label>
+                        <select id="prReligion">
+                            <option value="">— ${bi("Pilih Agama", "Select")} —</option>
+                            ${religions.map(r => `<option value="${r}" ${freshProfile.religion === r ? "selected" : ""}>${r}</option>`).join("")}
+                        </select>
+                    </div>
+                    <div class="form-group full-width"><label>${bi("Alamat Lengkap Domisili", "Home Address")}</label><textarea id="prAddress">${escapeHTML(freshProfile.address || "")}</textarea></div>
+
+                    <!-- PENDIDIKAN TERAKHIR TERSTRUKTUR -->
+                    <div class="form-group full-width" style="padding-top:12px;border-top:1px dashed var(--border);margin-top:4px;">
+                        <label style="font-size:13.5px;margin-bottom:8px;display:block;">${bi("Pendidikan Terakhir", "Latest Education")}</label>
+                        ${hasLegacyEduOnly ? `
+                        <div class="inline-notice info" style="margin-bottom:10px;">
+                            ${bi("Data lama tersimpan", "Legacy record")}: <strong>${escapeHTML(freshProfile.education_history)}</strong>. ${bi("Silakan lengkapi ulang ke 4 kolom terstruktur di bawah ini lalu simpan.", "Please fill in the 4 structured fields below and save.")}
+                        </div>` : ""}
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="prLastEdu">${bi("Jenjang Pendidikan", "Education Level")}</label>
+                                <select id="prLastEdu">
+                                    <option value="">— ${bi("Pilih Jenjang", "Select Level")} —</option>
+                                    ${educationLevels.map(lvl => `<option value="${escapeHTML(lvl)}" ${savedLastEdu === lvl ? "selected" : ""}>${escapeHTML(lvl)}</option>`).join("")}
+                                    ${savedLastEdu && !educationLevels.includes(savedLastEdu)
+                                        ? `<option value="${escapeHTML(savedLastEdu)}" selected>${escapeHTML(savedLastEdu)}</option>`
+                                        : ""}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="prEduYear">${bi("Tahun Lulus", "Graduation Year")}</label>
+                                <input type="number" id="prEduYear" min="1950" max="${curYear + 1}" step="1" placeholder="Contoh: 2020" value="${escapeHTML(freshProfile.education_grad_year || "")}">
+                            </div>
+                            <div class="form-group">
+                                <label for="prEduMajor">${bi("Jurusan / Program Studi", "Major / Study Program")}</label>
+                                <input type="text" id="prEduMajor" value="${escapeHTML(freshProfile.education_major || "")}" placeholder="Contoh: Pendidikan / Manajemen / TKJ">
+                                <div class="form-hint" id="prEduMajorHint"></div>
+                            </div>
+                            <div class="form-group">
+                                <label for="prEduInst" id="prEduInstLabel">${bi("Sekolah / Perguruan Tinggi", "School / University")}</label>
+                                <input type="text" id="prEduInst" value="${escapeHTML(freshProfile.education_institution || "")}" placeholder="Contoh: Universitas ...">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="saveBiodataBtn">${bi("Simpan Biodata", "Save Biodata")}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- RIWAYAT PENEMPATAN -->
+        <div class="dashboard-panel">
+            <h3>${bi("Riwayat Penempatan", "Placement History")}</h3>
+            <p class="form-hint" style="margin-bottom:14px;">${bi("Menampilkan penempatan aktif dan histori penugasan Anda. Perubahan penempatan dikelola oleh Super Admin.", "Displays your active placement and assignment history. Changes are managed by Super Admin.")}</p>
+            ${emp ? `<div class="kv-grid" style="margin-bottom:14px;">${renderPlacementDetailKV(emp)}</div>` : ""}
+            <div id="profilePlacementWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
+        </div>
+
+        <!-- PENGALAMAN KERJA -->
+        <div class="dashboard-panel">
+            <h3>${bi("Pengalaman Kerja", "Work Experience")}</h3>
+            <p class="form-hint" style="margin-bottom:14px;">${bi("Tambahkan atau perbarui riwayat pengalaman kerja Anda. Data ini juga akan terlihat oleh manajemen pada detail menu Manpower.", "Add or update your work experience. Visible to management in Manpower details.")}</p>
+            <div id="profileWorkExpWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
+        </div>
+
+        <!-- UNGGAH BERKAS LAMPIRAN (KTP, KK, SIM, IJAZAH) -->
+        <div class="dashboard-panel">
+            <h3>${bi("Berkas Lampiran Pribadi (Aman & Terenkripsi Privat)", "Personal Document Uploads (Private Storage)")}</h3>
+            <p class="form-hint" style="margin-bottom:14px;">${bi("Berkas ini hanya dapat dilihat oleh Anda dan Super Admin / Manajemen di detail menu Manpower. Format: JPG/PNG/PDF, maks 5 MB.", "Visible only to you and management in Manpower details. JPG/PNG/PDF, max 5 MB.")}</p>
+            <div class="docs-grid">
+                ${docsConfig.map(dc => {
+                    const path = freshProfile[dc.key];
+                    const url = docUrls[dc.key];
+                    const isImg = path && /\.(jpg|jpeg|png|webp|gif)$/i.test(path);
+                    return `
+                    <div class="doc-card">
+                        <div>
+                            <div class="doc-card-title">${escapeHTML(dc.label)}</div>
+                            <span class="badge ${path ? "badge-green" : "badge-gray"}" style="margin-top:4px;">${path ? bi("Sudah Diunggah", "Uploaded") : bi("Belum Ada", "Missing")}</span>
+                        </div>
+                        <div class="doc-preview-thumb">
+                            ${url ? (isImg ? `<img src="${escapeHTML(url)}" alt="${escapeHTML(dc.label)}">` : "📄 PDF Tersimpan") : bi("Belum ada file", "No file")}
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <label class="btn btn-primary btn-xs" style="flex:1;cursor:pointer;">
+                                ${path ? bi("Ganti", "Replace") : bi("Unggah", "Upload")}
+                                <input type="file" class="hidden" accept="${dc.accept}" data-doc-upload="${dc.key}">
+                            </label>
+                            ${url ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs">${bi("Lihat", "View")}</a>` : ""}
+                        </div>
+                    </div>`;
+                }).join("")}
+            </div>
+        </div>
+
+        <!-- UBAH PASSWORD -->
+        <div class="dashboard-panel">
+            <h3>${bi("Ubah Password Akun", "Change Account Password")}</h3>
+            <form id="profilePwForm" style="max-width:440px;">
+                <div class="form-group"><label>${bi("Password Baru *", "New Password *")}</label><input type="password" id="prNewPw" minlength="8" required placeholder="Minimal 8 karakter"></div>
+                <div class="form-group"><label>${bi("Konfirmasi Password Baru *", "Confirm New Password *")}</label><input type="password" id="prConfirmPw" minlength="8" required></div>
+                <button type="submit" class="btn btn-navy" id="savePwBtn">${bi("Perbarui Password", "Update Password")}</button>
+            </form>
+        </div>
+    `;
+
+    // Sinkronisasi label dinamis Sekolah / Perguruan Tinggi sesuai jenjang pendidikan
+    const syncEduLabels = () => {
+        const lvl = document.getElementById("prLastEdu")?.value || "";
+        const lblEl = document.getElementById("prEduInstLabel");
+        const instInput = document.getElementById("prEduInst");
+        const majorHint = document.getElementById("prEduMajorHint");
+        const isSchool = /^(sd|smp|sma|smk|mts|ma|sltp|slta)/i.test(lvl);
+        const instLabelText = typeof getEducationInstitutionLabel === "function"
+            ? getEducationInstitutionLabel(lvl)
+            : (isSchool
+                ? bi("Nama Sekolah", "School Name")
+                : (/(d[1-4]|s[1-3]|diploma|sarjana|magister|doktor)/i.test(lvl)
+                    ? bi("Nama Perguruan Tinggi / Universitas", "University / College Name")
+                    : bi("Sekolah / Perguruan Tinggi", "School / University")));
+        if (lblEl) lblEl.textContent = instLabelText;
+        if (instInput) {
+            instInput.placeholder = isSchool
+                ? bi("Contoh: SMAN 1 Tasikmalaya", "e.g. SMAN 1 Tasikmalaya")
+                : bi("Contoh: Universitas ...", "e.g. Universitas ...");
+        }
+        if (majorHint) {
+            majorHint.textContent = /^(sd|smp)/i.test(lvl)
+                ? bi("Opsional untuk jenjang SD / SMP.", "Optional for elementary/junior high.")
+                : bi("Contoh: IPA, IPS, TKJ, Pendidikan, Manajemen, dll.", "e.g. Science, Management, CS, etc.");
+        }
+    };
+    syncEduLabels();
+    document.getElementById("prLastEdu")?.addEventListener("change", syncEduLabels);
+
+    // Avatar upload
+    document.getElementById("avatarUploadInput")?.addEventListener("change", async ev => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        if (file.size > 3 * 1024 * 1024) { showNotice("profileNotice", bi("Ukuran foto maksimal 3 MB.", "Max photo size is 3 MB."), "error"); return; }
+        try {
+            const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+            const path = `${state.currentUser.id}/avatar_${Date.now()}.${ext}`;
+            await uploadFileSafe("employee-docs", path, file);
+            const { error } = await supabaseClient.from("profiles").update({ avatar_url: path }).eq("id", state.currentUser.id);
+            if (error) throw error;
+            state.currentProfile.avatar_url = path;
+            await refreshUserAvatar();
+            showToast(bi("Foto profil diperbarui!", "Profile photo updated!"), "success");
+            renderProfile(container, state.currentProfile, token);
+        } catch (err) { showNotice("profileNotice", err.message, "error"); }
+    });
+
+    // Document uploads (KTP/KK/SIM/Ijazah)
+    container.querySelectorAll("[data-doc-upload]").forEach(inp => {
+        inp.addEventListener("change", async () => {
+            const file = inp.files?.[0];
+            if (!file) return;
+            if (file.size > 5 * 1024 * 1024) { showNotice("profileNotice", bi("Ukuran berkas maksimal 5 MB.", "Max file size is 5 MB."), "error"); return; }
+            const key = inp.dataset.docUpload;
+            const docLabel = key.replace("_path", "");
+            try {
+                showToast(bi(`Mengunggah ${docLabel.toUpperCase()}...`, `Uploading ${docLabel.toUpperCase()}...`), "info");
+                const ext = (file.name.split(".").pop() || "pdf").toLowerCase();
+                const path = `${state.currentUser.id}/${docLabel}_${Date.now()}.${ext}`;
+                await uploadFileSafe("employee-docs", path, file);
+                const { error } = await supabaseClient.from("profiles").update({ [key]: path }).eq("id", state.currentUser.id);
+                if (error) throw error;
+                state.currentProfile[key] = path;
+                showToast(bi(`${docLabel.toUpperCase()} berhasil diunggah.`, `${docLabel.toUpperCase()} uploaded.`), "success");
+                renderProfile(container, state.currentProfile, token);
+            } catch (err) { showNotice("profileNotice", err.message, "error"); }
+        });
+    });
+
+    // Biodata save
+    document.getElementById("profileBiodataForm")?.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        showNotice("profileNotice", "");
+
+        const rawYear = document.getElementById("prEduYear").value.trim();
+        const parsedYear = rawYear ? Number(rawYear) : null;
+        if (rawYear && (!Number.isInteger(parsedYear) || parsedYear < 1950 || parsedYear > curYear + 1)) {
+            showNotice("profileNotice", bi(`Tahun lulus harus di antara 1950 sampai ${curYear + 1}.`, `Graduation year must be between 1950 and ${curYear + 1}.`), "error");
+            return;
+        }
+
+        const lastEdu = document.getElementById("prLastEdu").value.trim() || null;
+        const eduMajor = document.getElementById("prEduMajor").value.trim() || null;
+        const eduInst = document.getElementById("prEduInst").value.trim() || null;
+        const eduHead = [lastEdu, eduMajor].filter(Boolean).join(" ");
+        const eduTail = [eduInst, parsedYear ? `(${parsedYear})` : ""].filter(Boolean).join(" ");
+        const eduHistoryComputed = [eduHead, eduTail].filter(Boolean).join(" — ") || null;
+
+        const payload = {
+            full_name: document.getElementById("prName").value.trim(),
+            phone: document.getElementById("prPhone").value.trim() || null,
+            birth_place: document.getElementById("prBirthPlace").value.trim() || null,
+            birth_date: document.getElementById("prBirthDate").value || null,
+            religion: document.getElementById("prReligion").value || null,
+            address: document.getElementById("prAddress").value.trim() || null,
+            last_education: lastEdu,
+            education_grad_year: parsedYear,
+            education_major: eduMajor,
+            education_institution: eduInst,
+            education_history: eduHistoryComputed || freshProfile.education_history || null
+        };
+
+        setButtonLoading("saveBiodataBtn", true, "...", bi("Simpan Biodata", "Save Biodata"));
+        const { error } = await supabaseClient.from("profiles").update(payload).eq("id", state.currentUser.id);
+        setButtonLoading("saveBiodataBtn", false, "...", bi("Simpan Biodata", "Save Biodata"));
+        if (error) { showNotice("profileNotice", error.message, "error"); return; }
+        state.currentProfile = Object.assign({}, state.currentProfile, payload);
+        updateAvatarElements();
+        showNotice("profileNotice", bi("Biodata berhasil diperbarui.", "Biodata saved."), "success");
+    });
+
+    // Change password
+    document.getElementById("profilePwForm")?.addEventListener("submit", async ev => {
+        ev.preventDefault();
+        const np = document.getElementById("prNewPw").value;
+        const cp = document.getElementById("prConfirmPw").value;
+        if (np.length < 8) { showNotice("profileNotice", bi("Password minimal 8 karakter.", "Minimum 8 characters."), "error"); return; }
+        if (np !== cp) { showNotice("profileNotice", bi("Konfirmasi password tidak cocok.", "Passwords do not match."), "error"); return; }
+        setButtonLoading("savePwBtn", true, "...", bi("Perbarui Password", "Update Password"));
+        const { error } = await supabaseClient.auth.updateUser({ password: np });
+        setButtonLoading("savePwBtn", false, "...", bi("Perbarui Password", "Update Password"));
+        if (error) { showNotice("profileNotice", translateAuthError(error.message), "error"); return; }
+        ev.target.reset();
+        showNotice("profileNotice", bi("Password berhasil diperbarui.", "Password updated."), "success");
+    });
+
+    // Muat Riwayat Penempatan & Pengalaman Kerja secara paralel (Bagian 3B)
+    const placementWrap = document.getElementById("profilePlacementWrap");
+    const workExpWrap = document.getElementById("profileWorkExpWrap");
+
+    const loadProfilePlacement = async () => {
+        if (!placementWrap) return;
+        if (!resolvedEmployeeId) {
+            placementWrap.innerHTML = `<div class="empty-state" style="padding:12px;">${bi("Akun Anda belum tertaut ke data manpower sehingga riwayat penempatan belum tersedia.", "Your account is not linked to a manpower record yet.")}</div>`;
+            return;
+        }
+        if (typeof renderPlacementHistoryBlock !== "function") {
+            placementWrap.innerHTML = `<div class="inline-notice info">${bi("Helper riwayat penempatan (Bagian 3B) belum dipasang di script.js.", "Placement history helper (Step 3B) is not installed yet.")}</div>`;
+            return;
+        }
+        try {
+            await renderPlacementHistoryBlock(placementWrap, {
+                employeeId: resolvedEmployeeId,
+                employeeName: name,
+                allowManage: isSuperAdmin(freshProfile.role),
+                onChanged: () => renderProfile(container, state.currentProfile, token)
+            });
+        } catch (err) {
+            placementWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat riwayat penempatan.", "Failed to load placement history."))}</div>`;
+        }
+    };
+
+    const loadProfileWorkExp = async () => {
+        if (!workExpWrap) return;
+        if (typeof renderWorkExperiencesBlock !== "function") {
+            workExpWrap.innerHTML = `<div class="inline-notice info">${bi("Helper pengalaman kerja (Bagian 3B) belum dipasang di script.js.", "Work experience helper (Step 3B) is not installed yet.")}</div>`;
+            return;
+        }
+        try {
+            await renderWorkExperiencesBlock(workExpWrap, {
+                userId: state.currentUser.id,
+                employeeId: resolvedEmployeeId,
+                canEdit: true,
+                onChanged: () => renderProfile(container, state.currentProfile, token)
+            });
+        } catch (err) {
+            workExpWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat pengalaman kerja.", "Failed to load work experience."))}</div>`;
+        }
+    };
+
+    await Promise.all([loadProfilePlacement(), loadProfileWorkExp()]);
+    }
+      
     /* ==================================
        13. MODULE 8: SETTING AKUN (PRESERVED)
     ================================== */

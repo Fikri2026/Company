@@ -3392,3 +3392,151 @@ img {
         align-self: flex-start;
     }
 }
+
+/* =========================================================
+   PROFIL SAYA: PENDIDIKAN BAKU, PENGALAMAN KERJA &
+   RIWAYAT PENEMPATAN
+========================================================= */
+.profile-subsection-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 10px;
+}
+
+.profile-subsection-box h4 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--text-strong);
+}
+
+.edu-structured-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.history-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid #0f1f3d;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.history-card.is-current {
+    border-left-color: #16a34a;
+}
+
+.history-card.is-work {
+    border-left-color: var(--red, #b91c2c);
+}
+
+.history-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.history-card-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-strong);
+}
+
+.history-card-sub {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.history-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.history-meta-row strong {
+    color: var(--text-strong);
+}
+
+.history-desc {
+    font-size: 12.5px;
+    color: var(--text);
+    line-height: 1.5;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+}
+
+.history-attachment-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+
+.period-pair-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.inline-check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-strong);
+    cursor: pointer;
+    margin-top: 6px;
+}
+
+.inline-check-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--red, #b91c2c);
+}
+
+.doc-label-clean {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+    .edu-structured-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .history-card {
+        padding: 12px;
+    }
+
+    .history-card-top {
+        flex-direction: column;
+    }
+}
