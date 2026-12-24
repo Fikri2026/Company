@@ -224,7 +224,7 @@
             "login.feat1": "Keamanan RBAC",
             "login.feat2": "FAT & Coretax Ready",
             "login.feat3": "Real-Time Cloud",
-            "login.welcome": "Selamat Datang Kembali",
+            "login.welcome": "Selamat Datang",
             "login.subtitle": "Masuk menggunakan email perusahaan terdaftar untuk mengakses sistem PT Trimadara Karya Nusantara.",
             "login.emailLabel": "Email Perusahaan",
             "login.passwordLabel": "Kata Sandi",
@@ -3187,9 +3187,8 @@
     /* ==================================
        8. MODULE 3: MANAGEMENT MANPOWER
     ================================== */
-
-    async function showEmployeeDetailModal(emp) {
-        const employeeId = emp.employee_id || null;
+    async function showEmployeeDetailModal(emp, onPlacementChanged = null) {
+        const employeeId = emp.employee_id || emp.id || null;
         const userId = emp.user_id || null;
         const adminMode = isSuperAdmin(state.currentProfile?.role);
 
@@ -3213,7 +3212,6 @@
             ? `<span class="badge badge-green">${bi("Ditanggung TKN", "Covered by TKN")}</span>`
             : `<span class="badge badge-amber">${bi("Pribadi", "Personal")}</span>`;
 
-        // Format Pendidikan Terakhir Terstruktur (fallback ke education_history untuk data lama)
         const hasStructuredEdu = Boolean(
             emp.last_education || emp.education_grad_year || emp.education_major || emp.education_institution
         );
@@ -3258,7 +3256,7 @@
                 <div class="kv-item full-width"><span>${bi("Pendidikan Terakhir", "Latest Education")}</span>${eduDisplayHTML}</div>
                 <div class="kv-item"><span>${bi("Jaminan Ketenagakerjaan (BPJS TK)", "Employment Social Security")}</span><div>${bpjsBadge} ${emp.bpjs_tk_no ? `<span class="cell-sub">${escapeHTML(emp.bpjs_tk_no)}</span>` : ""}</div></div>
                 <div class="kv-item"><span>${bi("Jaminan Kesehatan", "Health Insurance")}</span><div>${healthBadge} ${emp.health_insurance_no ? `<span class="cell-sub">${escapeHTML(emp.health_insurance_no)}</span>` : ""}</div></div>
-                ${renderPlacementDetailKV(emp)}
+                <div id="empDetailLegacyPlacement" style="grid-column:1 / -1;">${renderPlacementDetailKV(emp)}</div>
             </div>
 
             <div style="margin-bottom:18px;">
@@ -3292,9 +3290,23 @@
         );
         document.getElementById("closeEmpModal")?.addEventListener("click", closeModal);
 
-        // Muat blok Riwayat Penempatan & Pengalaman Kerja secara paralel setelah modal terbuka
         const placementWrap = document.getElementById("empDetailPlacementWrap");
         const workExpWrap = document.getElementById("empDetailWorkExpWrap");
+
+        const reopenSelf = async () => {
+            try {
+                if (typeof onPlacementChanged === "function") {
+                    await onPlacementChanged();
+                } else if (state.currentPage === "manpower") {
+                    openPage("manpower");
+                }
+                const latestList = await fetchMergedManpower();
+                const updatedEmp = latestList.find(x => (x.employee_id || x.id) === employeeId) || emp;
+                await showEmployeeDetailModal(updatedEmp, onPlacementChanged);
+            } catch {
+                await showEmployeeDetailModal(emp, onPlacementChanged);
+            }
+        };
 
         const loadPlacement = async () => {
             if (!placementWrap) return;
@@ -3303,7 +3315,7 @@
                 return;
             }
             if (typeof renderPlacementHistoryBlock !== "function") {
-                placementWrap.innerHTML = `<div class="inline-notice info">${bi("Helper riwayat penempatan (Bagian 3B) belum dipasang di script.js.", "Placement history helper (Step 3B) is not installed yet.")}</div>`;
+                placementWrap.innerHTML = `<div class="inline-notice info">${bi("Helper riwayat penempatan belum dipasang di file 07.", "Placement history helper is not installed yet.")}</div>`;
                 return;
             }
             try {
@@ -3311,17 +3323,13 @@
                     employeeId,
                     employeeName: emp.full_name || "",
                     allowManage: adminMode,
-                    onChanged: async () => {
-                        try {
-                            const latestList = await fetchMergedManpower();
-                            const updatedEmp = latestList.find(x => x.employee_id === employeeId) || emp;
-                            if (state.currentPage === "manpower") openPage("manpower");
-                            await showEmployeeDetailModal(updatedEmp);
-                        } catch {
-                            await showEmployeeDetailModal(emp);
-                        }
-                    }
+                    onChanged: reopenSelf,
+                    onModalCancel: () => showEmployeeDetailModal(emp, onPlacementChanged)
                 });
+                const legacyBox = document.getElementById("empDetailLegacyPlacement");
+                if (legacyBox && placementWrap.querySelector(".history-card")) {
+                    legacyBox.classList.add("hidden");
+                }
             } catch (err) {
                 placementWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat riwayat penempatan.", "Failed to load placement history."))}</div>`;
             }
@@ -3334,7 +3342,7 @@
                 return;
             }
             if (typeof renderWorkExperiencesBlock !== "function") {
-                workExpWrap.innerHTML = `<div class="inline-notice info">${bi("Helper pengalaman kerja (Bagian 3B) belum dipasang di script.js.", "Work experience helper (Step 3B) is not installed yet.")}</div>`;
+                workExpWrap.innerHTML = `<div class="inline-notice info">${bi("Helper pengalaman kerja belum dipasang di file 07.", "Work experience helper is not installed yet.")}</div>`;
                 return;
             }
             try {
@@ -3342,7 +3350,7 @@
                     userId,
                     employeeId,
                     canEdit: false,
-                    onChanged: () => showEmployeeDetailModal(emp)
+                    onChanged: () => showEmployeeDetailModal(emp, onPlacementChanged)
                 });
             } catch (err) {
                 workExpWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat pengalaman kerja.", "Failed to load work experience."))}</div>`;
@@ -4387,11 +4395,11 @@ function getPlacementStatus(startDate, endDate) {
 }
 
 function calcPlacementSpanLabel(startDate, endDate) {
-    if (!startDate || !endDate) return "";
+    if (!startDate) return "";
+    const effectiveEnd = endDate || todayISO();
     const s = new Date(startDate + "T00:00:00");
-    const e = new Date(endDate + "T00:00:00");
+    const e = new Date(effectiveEnd + "T00:00:00");
     if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return "";
-    // Hitung inklusif (+1 hari) agar mis. 1 Jan s/d 31 Des terbaca 1 Tahun
     const endInc = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1);
     let years = endInc.getFullYear() - s.getFullYear();
     let months = endInc.getMonth() - s.getMonth();
@@ -4412,11 +4420,11 @@ function calcPlacementSpanLabel(startDate, endDate) {
     if (!parts.length) return `1 ${bi("Hari", "Day")}`;
     return parts.join(" ");
 }
-        
+
 function formatPlacementPeriod(startDate, endDate) {
     if (!startDate && !endDate) return "—";
     if (startDate && endDate) return `${formatDate(startDate)} s/d ${formatDate(endDate)}`;
-    if (startDate) return `${bi("Mulai", "From")} ${formatDate(startDate)}`;
+    if (startDate) return `${formatDate(startDate)} – ${bi("Sekarang", "Present")}`;
     return `${bi("Sampai", "Until")} ${formatDate(endDate)}`;
 }
 
@@ -4448,83 +4456,20 @@ function buildPlacementMonthOptions(selectedMonth = "") {
     return html;
 }
   
-function buildPlacementFormSectionHTML(extraPositions = [], isReadOnly = false) {
-    const regions = getPlacementRegionsData();
-    const mergedPositions = [...new Set([
-        ...PLACEMENT_POSITION_OPTIONS,
-        ...(extraPositions || []).map(p => String(p || "").trim()).filter(Boolean)
-    ])];
-    const disabledAttr = isReadOnly ? "disabled" : "";
-
+function buildPlacementFormSectionHTML(_extraPositions = [], isReadOnly = false) {
     return `
         <div class="form-group full-width placement-form-box" id="empPlacementBox">
             <div class="placement-form-header">
                 <div>
-                    <label style="margin:0;font-size:13.5px;">${bi("Penempatan", "Placement")} <span class="badge badge-blue" style="margin-left:6px;font-size:10px;">${bi("Khusus Super Admin", "Super Admin Only")}</span></label>
+                    <label style="margin:0;font-size:13.5px;">${bi("Riwayat Penempatan", "Placement History")} <span class="badge badge-blue" style="margin-left:6px;font-size:10px;">${bi("Multi-Data · Khusus Super Admin", "Multi-Record · Super Admin Only")}</span></label>
                     <div class="form-hint" style="margin-top:2px;">
                         ${isReadOnly
-                            ? bi("Data penempatan hanya dapat diubah atau diperbarui oleh akun Super Admin.", "Placement data can only be updated by Super Admin.")
-                            : bi("Pilih kabupaten/kota di Indonesia, jabatan penempatan, serta tanggal mulai dan akhir penempatan.", "Select an Indonesian regency/city, placement role, start date, and end date.")}
-                    </div>
-                </div>
-                ${isReadOnly ? "" : `<button type="button" class="btn btn-secondary btn-xs" id="clearPlacementBtn">${bi("Kosongkan Penempatan", "Clear Placement")}</button>`}
-            </div>
-
-            <div class="form-grid" style="margin-top:12px;">
-                <div class="form-group">
-                    <label for="empPlacementProvince">${bi("Filter Provinsi (Bantu Pencarian)", "Filter Province (Optional)")}</label>
-                    <select id="empPlacementProvince" ${disabledAttr}>
-                        <option value="">— ${bi("Semua Provinsi (514 Kab/Kota)", "All Provinces (514 Regions)")} —</option>
-                        ${regions.map(g => `<option value="${escapeHTML(g.province)}">${escapeHTML(g.province)} (${g.items.length})</option>`).join("")}
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="empPlacementSearch">${bi("Cari Nama Kab./Kota", "Search Regency/City")}</label>
-                    <input type="search" id="empPlacementSearch" placeholder="${bi("Ketik mis. Tasikmalaya, Bandung, Yogyakarta...", "Type e.g. Tasikmalaya, Bandung...")}" ${disabledAttr}>
-                </div>
-
-                <div class="form-group">
-                    <label for="empPlacementRegion">${bi("Kabupaten / Kota Penempatan", "Regency / City")}</label>
-                    <select id="empPlacementRegion" ${disabledAttr}>
-                        <option value="">— ${bi("Pilih Kabupaten / Kota", "Select Regency / City")} —</option>
-                    </select>
-                    <div class="form-hint" id="empPlacementRegionCount"></div>
-                </div>
-
-                <div class="form-group">
-                    <label for="empPlacementPositionSelect">${bi("Sebagai Apa (Jabatan Penempatan)", "Placement Position / Role")}</label>
-                    <select id="empPlacementPositionSelect" ${disabledAttr}>
-                        <option value="">— ${bi("Pilih Jabatan Penempatan", "Select Position")} —</option>
-                        ${mergedPositions.map(pos => `<option value="${escapeHTML(pos)}">${escapeHTML(pos)}</option>`).join("")}
-                        <option value="__custom__">${bi("+ Lainnya (tulis jabatan manual)", "+ Other (custom)")}</option>
-                    </select>
-                    <input type="text" id="empPlacementPositionCustom" class="hidden" placeholder="${bi("Tulis jabatan penempatan...", "Enter placement position...")}" style="margin-top:8px;" ${disabledAttr}>
-                </div>
-
-                <div class="form-group">
-                    <label>${bi("Mulai Penempatan (Tanggal / Bulan / Tahun)", "Placement Start Date")}</label>
-                    <div class="date-triple-grid">
-                        <select id="empPlacementStartDay" aria-label="Tanggal mulai penempatan" ${disabledAttr}>${buildPlacementDayOptions("", "")}</select>
-                        <select id="empPlacementStartMonth" aria-label="Bulan mulai penempatan" ${disabledAttr}>${buildPlacementMonthOptions("")}</select>
-                        <select id="empPlacementStartYear" aria-label="Tahun mulai penempatan" ${disabledAttr}>${buildPlacementYearOptions("")}</select>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>${bi("Akhir Penempatan (Tanggal / Bulan / Tahun)", "Placement End Date")}</label>
-                    <div class="date-triple-grid">
-                        <select id="empPlacementEndDay" aria-label="Tanggal akhir penempatan" ${disabledAttr}>${buildPlacementDayOptions("", "")}</select>
-                        <select id="empPlacementEndMonth" aria-label="Bulan akhir penempatan" ${disabledAttr}>${buildPlacementMonthOptions("")}</select>
-                        <select id="empPlacementEndYear" aria-label="Tahun akhir penempatan" ${disabledAttr}>${buildPlacementYearOptions("")}</select>
+                            ? bi("Riwayat penempatan hanya dapat ditambah atau diubah oleh akun Super Admin.", "Placement history can only be managed by Super Admin.")
+                            : bi("Kelola banyak riwayat penempatan (selesai maupun sedang berjalan). Perubahan otomatis tersinkron ke tabel Daftar Manpower dan menu Profil Saya karyawan.", "Manage multiple completed or ongoing placements. Changes sync automatically to the directory and employee profile.")}
                     </div>
                 </div>
             </div>
-                
-        <div class="placement-preview-bar" id="empPlacementPreview">
-                <span class="badge badge-gray">${bi("Belum Ditempatkan", "Not Assigned")}</span>
-                <span class="form-hint" style="margin:0;">${bi("Isi seluruh kolom penempatan jika karyawan memiliki penugasan wilayah.", "Fill placement fields if the employee is assigned to a region.")}</span>
-            </div>
+            <div id="empFormPlacementList" style="margin-top:12px;"></div>
         </div>
     `;
 }
@@ -4650,121 +4595,63 @@ function updatePlacementPreviewUI() {
 }
   
 function initPlacementFormControls() {
-    populatePlacementRegionSelect("");
-    updatePlacementPreviewUI();
-
-    document.getElementById("empPlacementProvince")?.addEventListener("change", () => {
-        populatePlacementRegionSelect(document.getElementById("empPlacementRegion")?.value || "");
-        updatePlacementPreviewUI();
-    });
-    document.getElementById("empPlacementSearch")?.addEventListener("input", () => {
-        populatePlacementRegionSelect(document.getElementById("empPlacementRegion")?.value || "");
-    });
-    document.getElementById("empPlacementRegion")?.addEventListener("change", updatePlacementPreviewUI);
-
-    document.getElementById("empPlacementPositionSelect")?.addEventListener("change", function () {
-        const customInput = document.getElementById("empPlacementPositionCustom");
-        const isCustom = this.value === "__custom__";
-        customInput?.classList.toggle("hidden", !isCustom);
-        if (isCustom) customInput?.focus();
-        updatePlacementPreviewUI();
-    });
-    document.getElementById("empPlacementPositionCustom")?.addEventListener("input", updatePlacementPreviewUI);
-
-    ["empPlacementStart", "empPlacementEnd"].forEach(prefix => {
-        document.getElementById(`${prefix}Month`)?.addEventListener("change", () => {
-            syncPlacementDaySelect(prefix);
-            updatePlacementPreviewUI();
-        });
-        document.getElementById(`${prefix}Year`)?.addEventListener("change", () => {
-            syncPlacementDaySelect(prefix);
-            updatePlacementPreviewUI();
-        });
-        document.getElementById(`${prefix}Day`)?.addEventListener("change", updatePlacementPreviewUI);
-    });
-
-    document.getElementById("clearPlacementBtn")?.addEventListener("click", () => {
-        setPlacementFormValues(null);
-    });
+    // Panel multi-riwayat diinisialisasi dinamis lewat setPlacementFormValues()
 }
 
-function setPlacementFormValues(emp) {
-    const provEl = document.getElementById("empPlacementProvince");
-    const searchEl = document.getElementById("empPlacementSearch");
-    const posSel = document.getElementById("empPlacementPositionSelect");
-    const posCustom = document.getElementById("empPlacementPositionCustom");
-
-    if (searchEl) searchEl.value = "";
-    const reg = emp?.placement_region || "";
-    if (provEl) {
-        provEl.value = (reg && window.REGION_TO_PROVINCE?.[reg]) ? window.REGION_TO_PROVINCE[reg] : "";
+function setPlacementFormValues(emp, onPlacementChanged = null) {
+    const wrap = document.getElementById("empFormPlacementList");
+    if (!wrap) return;
+    const employeeId = emp?.employee_id || emp?.id || null;
+    if (!employeeId) {
+        wrap.innerHTML = `<div class="inline-notice info">${bi("Simpan data manpower baru ini terlebih dahulu, lalu buka tombol Detail atau Edit untuk menambahkan satu atau lebih riwayat penempatan.", "Save this new employee first, then click Detail or Edit to add placement history records.")}</div>`;
+        return;
     }
-    populatePlacementRegionSelect(reg);
-
-    const pos = String(emp?.placement_position || "").trim();
-    if (posSel && posCustom) {
-        const hasOption = Array.from(posSel.options).some(opt => opt.value === pos && opt.value !== "__custom__");
-        if (!pos) {
-            posSel.value = "";
-            posCustom.value = "";
-            posCustom.classList.add("hidden");
-        } else if (hasOption) {
-            posSel.value = pos;
-            posCustom.value = "";
-            posCustom.classList.add("hidden");
-        } else {
-            posSel.value = "__custom__";
-            posCustom.value = pos;
-            posCustom.classList.remove("hidden");
-        }
+    if (typeof renderPlacementHistoryBlock !== "function") {
+        wrap.innerHTML = `<div class="inline-notice error">${bi("Helper renderPlacementHistoryBlock di file 07 belum termuat.", "renderPlacementHistoryBlock helper is not loaded.")}</div>`;
+        return;
     }
-
-    setPlacementTripleDate("empPlacementStart", emp?.placement_start_date || "");
-    setPlacementTripleDate("empPlacementEnd", emp?.placement_end_date || "");
-    updatePlacementPreviewUI();
+    const refreshBoth = async () => {
+        if (typeof onPlacementChanged === "function") await onPlacementChanged();
+        await renderPlacementHistoryBlock(wrap, {
+            employeeId,
+            employeeName: emp?.full_name || "",
+            allowManage: isSuperAdmin(state.currentProfile?.role),
+            onChanged: refreshBoth
+        });
+    };
+    renderPlacementHistoryBlock(wrap, {
+        employeeId,
+        employeeName: emp?.full_name || "",
+        allowManage: isSuperAdmin(state.currentProfile?.role),
+        onChanged: refreshBoth
+    });
 }
 
 function getPlacementFormValues() {
-    const region = (document.getElementById("empPlacementRegion")?.value || "").trim() || null;
-    const posSel = document.getElementById("empPlacementPositionSelect")?.value || "";
-    const posRaw = posSel === "__custom__"
-        ? (document.getElementById("empPlacementPositionCustom")?.value || "").trim()
-        : posSel.trim();
-    const position = posRaw || null;
-
-    const start = readPlacementTripleDate("empPlacementStart");
-    const end = readPlacementTripleDate("empPlacementEnd");
-
-    if (start.partial) {
-        return { error: bi("Tanggal Mulai Penempatan belum lengkap. Pilih Tanggal, Bulan, dan Tahun secara lengkap (atau kosongkan ketiganya).", "Start date is incomplete.") };
-    }
-    if (end.partial) {
-        return { error: bi("Tanggal Akhir Penempatan belum lengkap. Pilih Tanggal, Bulan, dan Tahun secara lengkap (atau kosongkan ketiganya).", "End date is incomplete.") };
-    }
-
-    const anyFilled = Boolean(region || position || start.iso || end.iso);
-    if (anyFilled) {
-        if (!region) return { error: bi("Pilih Kabupaten/Kota penempatan terlebih dahulu.", "Please select placement regency/city.") };
-        if (!position) return { error: bi("Pilih jabatan penempatan terlebih dahulu.", "Please select placement position.") };
-        if (!start.iso) return { error: bi("Pilih Tanggal, Bulan, dan Tahun mulai penempatan.", "Please select placement start date.") };
-        if (!end.iso) return { error: bi("Pilih Tanggal, Bulan, dan Tahun akhir penempatan.", "Please select placement end date.") };
-        if (end.iso < start.iso) {
-            return { error: bi("Tanggal akhir penempatan tidak boleh lebih awal dari tanggal mulai penempatan.", "Placement end date cannot be earlier than start date.") };
-        }
-    }
-
-    return {
-        error: "",
-        payload: {
-            placement_region: region,
-            placement_position: position,
-            placement_start_date: start.iso,
-            placement_end_date: end.iso
-        }
-    };
+    // Riwayat penempatan disimpan langsung ke tabel public.employee_placements
+    return { error: "", payload: {} };
 }
 
 function renderPlacementTableCell(emp) {
+    const hist = Array.isArray(emp?._placements) ? emp._placements : [];
+    if (hist.length > 0) {
+        const top = hist.find(r => r.is_current) || hist[0];
+        const extraCount = hist.length - 1;
+        const periodText = typeof buildPeriodDisplayLabel === "function"
+            ? buildPeriodDisplayLabel(top.start_date, top.end_date, top.is_current)
+            : formatPlacementPeriod(top.start_date, top.is_current ? null : top.end_date);
+        return `
+            <div>
+                <strong>${escapeHTML(top.region_name || "—")}</strong>
+                <span class="cell-sub">${escapeHTML(top.position_title || "—")}</span>
+                <span class="cell-sub">${escapeHTML(periodText)}</span>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
+                    <span class="badge ${top.is_current ? "badge-green" : "badge-gray"}" style="font-size:10px;">${top.is_current ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Completed")}</span>
+                    ${extraCount > 0 ? `<span class="badge badge-blue" style="font-size:10px;">+${extraCount} ${bi("riwayat", "more")}</span>` : ""}
+                </div>
+            </div>
+        `;
+    }
     if (!emp?.placement_region && !emp?.placement_position && !emp?.placement_start_date && !emp?.placement_end_date) {
         return `<span class="text-muted">—</span>`;
     }
@@ -4812,15 +4699,41 @@ function renderPlacementDetailKV(emp) {
         const adminMode = isSuperAdmin(profile.role);
 
         let list = [];
-        try { list = await fetchMergedManpower(); }
-        catch (err) {
+        let placementsByEmp = new Map();
+        const attachPlacements = (rows) => {
+            placementsByEmp = new Map();
+            (rows || []).forEach(p => {
+                if (!placementsByEmp.has(p.employee_id)) placementsByEmp.set(p.employee_id, []);
+                placementsByEmp.get(p.employee_id).push(p);
+            });
+            list.forEach(r => {
+                r._placements = placementsByEmp.get(r.employee_id || r.id) || [];
+            });
+        };
+
+        try {
+            const [mpRes, phRes] = await Promise.allSettled([
+                fetchMergedManpower(),
+                supabaseClient
+                    .from("employee_placements")
+                    .select("*")
+                    .order("is_current", { ascending: false })
+                    .order("start_date", { ascending: false })
+                    .order("created_at", { ascending: false })
+            ]);
+            if (mpRes.status !== "fulfilled") throw mpRes.reason;
+            list = mpRes.value || [];
+            if (phRes.status === "fulfilled" && !phRes.value.error) {
+                attachPlacements(phRes.value.data || []);
+            }
+        } catch (err) {
             if (token !== state.activePageToken) return;
             renderLoadError(container, t("nav.manpower"), err.message);
             return;
         }
         if (token !== state.activePageToken) return;
 
-        if (!isMgmt) {
+            if (!isMgmt) {
             const self = list.find(r => r.user_id === state.currentUser?.id) || list[0];
             container.innerHTML = `
                 <div class="page-heading"><div><h2>${t("nav.manpower")}</h2><p>${bi("Data kepegawaian Anda di PT Trimadara Karya Nusantara.", "Your employment record.")}</p></div></div>
@@ -4835,9 +4748,26 @@ function renderPlacementDetailKV(emp) {
                         <div class="kv-item"><span>${bi("Lama Bergabung", "Tenure")}</span><strong>${escapeHTML(calcTenure(self.join_date))}</strong></div>
                         <div class="kv-item"><span>${bi("Jaminan Ketenagakerjaan", "BPJS TK")}</span><strong>${self.bpjs_tk_status === "sudah" ? bi("Sudah Diakomodir TKN", "Covered by TKN") : bi("Belum Diakomodir TKN", "Not Yet Covered")}</strong></div>
                         <div class="kv-item"><span>${bi("Jaminan Kesehatan", "Health Insurance")}</span><strong>${self.health_insurance_status === "tkn" ? bi("Ditanggung TKN", "Covered by TKN") : bi("Pribadi", "Personal")}</strong></div>
-                        ${renderPlacementDetailKV(self)}
+                        <div id="selfManpowerLegacyPlacement" style="grid-column:1 / -1;">${renderPlacementDetailKV(self)}</div>
                     </div>` : `<div class="empty-state">${bi("Data kepegawaian belum tertaut.", "Not linked yet.")}</div>`}
+                </div>
+                <div class="dashboard-panel">
+                    <h3>${bi("Riwayat Penempatan", "Placement History")}</h3>
+                    <div id="selfManpowerPlacementWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
                 </div>`;
+            const selfWrap = document.getElementById("selfManpowerPlacementWrap");
+            if (selfWrap && typeof renderPlacementHistoryBlock === "function") {
+                await renderPlacementHistoryBlock(selfWrap, {
+                    employeeId: self?.employee_id || self?.id || null,
+                    employeeName: self?.full_name || "",
+                    allowManage: false,
+                    useSelfRpc: true
+                });
+                const legacySelf = document.getElementById("selfManpowerLegacyPlacement");
+                if (legacySelf && selfWrap.querySelector(".history-card")) {
+                    legacySelf.classList.add("hidden");
+                }
+            }
             return;
         }
 
@@ -5203,7 +5133,10 @@ function renderPlacementDetailKV(emp) {
                 if (fs && r.employment_status !== fs) return false;
                 if (fc && (r.contract_type || "PKWTT") !== fc) return false;
                 if (!q) return true;
-                return [
+                const matchHist = (r._placements || []).some(p =>
+                    [p.region_name, p.province_name, p.position_title].some(v => String(v || "").toLowerCase().includes(q))
+                );
+                return matchHist || [
                     r.full_name,
                     r.employee_code,
                     r.email,
@@ -5213,6 +5146,7 @@ function renderPlacementDetailKV(emp) {
                     r.placement_region,
                     r.placement_position
                 ].some(v => String(v || "").toLowerCase().includes(q));
+
             });
         }
 
@@ -5250,6 +5184,19 @@ function renderPlacementDetailKV(emp) {
             }).join("");
         }
         drawRows();
+        async function reloadPlacementsMapAndRedraw() {
+            const { data: phRows, error: phErr } = await supabaseClient
+                .from("employee_placements")
+                .select("*")
+                .order("is_current", { ascending: false })
+                .order("start_date", { ascending: false })
+                .order("created_at", { ascending: false });
+            if (!phErr) {
+                attachPlacements(phRows || []);
+                if (document.getElementById("empTableBody")) drawRows();
+            }
+        }
+
         document.getElementById("empSearch")?.addEventListener("input", drawRows);
         document.getElementById("empFilterStatus")?.addEventListener("change", drawRows);
         document.getElementById("empFilterContract")?.addEventListener("change", drawRows);
@@ -5260,7 +5207,7 @@ function renderPlacementDetailKV(emp) {
             const emp = list.find(x => x.employee_id === btn.dataset.id);
             if (!emp) return;
             if (btn.dataset.action === "detail-emp") {
-                showEmployeeDetailModal(emp);
+                showEmployeeDetailModal(emp, reloadPlacementsMapAndRedraw);
             } else if (btn.dataset.action === "edit-emp" && adminMode) {
                 openEmpForm(emp);
             } else if (btn.dataset.action === "delete-emp" && adminMode) {
@@ -5361,7 +5308,7 @@ function renderPlacementDetailKV(emp) {
             document.getElementById("empBpjsTkNo").value = emp?.bpjs_tk_no || "";
             document.getElementById("empHealth").value = emp?.health_insurance_status || "pribadi";
             document.getElementById("empHealthNo").value = emp?.health_insurance_no || "";
-            setPlacementFormValues(emp);
+            setPlacementFormValues(emp, reloadPlacementsMapAndRedraw);
             formPanel.classList.remove("hidden");
             formPanel.scrollIntoView({ behavior: "smooth" });
         }
@@ -8861,13 +8808,36 @@ const PROJECT_EXCEL_THEME = {
         return `${sMonthName} ${sParts.year} – ${eMonthName} ${eParts.year}`;
     }
 
-    function calcHistoryDurationLabel(startDate, endDate, isCurrent) {
+        function calcHistoryDurationLabel(startDate, endDate, isCurrent) {
         if (!startDate) return "—";
         const today = todayISO();
         if (startDate > today) return bi("Belum dimulai", "Not started");
+
         const effectiveEnd = (isCurrent || !endDate) ? today : endDate;
-        const label = calcPlacementSpanLabel(startDate, effectiveEnd) || "—";
-        return (isCurrent || !endDate) ? `${label} (${bi("sedang berjalan", "ongoing")})` : label;
+        const sParts = parsePlacementIsoParts(startDate);
+        const eParts = parsePlacementIsoParts(effectiveEnd);
+        const sY = Number(sParts.year), sM = Number(sParts.month);
+        const eY = Number(eParts.year), eM = Number(eParts.month);
+
+        if (!sY || !sM || !eY || !eM) {
+            const fallback = calcPlacementSpanLabel(startDate, effectiveEnd) || "—";
+            return (isCurrent || !endDate) ? `${fallback} (${bi("sedang berjalan", "ongoing")})` : fallback;
+        }
+
+        // Hitung inklusif per bulan kalender (Jan–Jun 2026 = 6 bulan)
+        const totalMonths = (eY - sY) * 12 + (eM - sM) + 1;
+        if (totalMonths <= 0) return bi("Belum dimulai", "Not started");
+
+        const years = Math.floor(totalMonths / 12);
+        const months = totalMonths % 12;
+        const parts = [];
+        if (years > 0) parts.push(`${years} ${bi("tahun", years > 1 ? "years" : "year")}`);
+        if (months > 0) parts.push(`${months} ${bi("bulan", months > 1 ? "months" : "month")}`);
+
+        const label = parts.join(" ");
+        return (isCurrent || !endDate)
+            ? `${label} (${bi("sedang berjalan", "ongoing")})`
+            : label;
     }
 
     function buildMonthOptionsOnly(selectedMonth = "") {
@@ -8912,17 +8882,37 @@ const PROJECT_EXCEL_THEME = {
         return data || [];
     }
 
-    async function fetchPlacementHistories(employeeId) {
-        if (!supabaseClient || !employeeId) return [];
-        const { data, error } = await supabaseClient
-            .from("employee_placements")
-            .select("*")
-            .eq("employee_id", employeeId)
-            .order("is_current", { ascending: false })
-            .order("start_date", { ascending: false })
-            .order("created_at", { ascending: false });
-        if (error) throw error;
-        return data || [];
+        async function fetchPlacementHistories(employeeId, { useSelfRpc = false } = {}) {
+        if (!supabaseClient) return [];
+        let directError = null;
+
+        if (employeeId) {
+            const { data, error } = await supabaseClient
+                .from("employee_placements")
+                .select("*")
+                .eq("employee_id", employeeId)
+                .order("is_current", { ascending: false })
+                .order("start_date", { ascending: false })
+                .order("created_at", { ascending: false });
+            if (!error && Array.isArray(data) && data.length > 0) {
+                return data;
+            }
+            directError = error || null;
+            if (!useSelfRpc) {
+                if (directError) throw directError;
+                return data || [];
+            }
+        }
+
+        if (useSelfRpc) {
+            const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("get_my_placement_histories");
+            if (!rpcErr && Array.isArray(rpcData)) {
+                return rpcData;
+            }
+            if (directError) throw directError;
+            if (rpcErr && !employeeId) throw rpcErr;
+        }
+        return [];
     }
 
     async function resolveEmployeeIdForProfile(profile) {
@@ -9203,7 +9193,29 @@ const PROJECT_EXCEL_THEME = {
     }
 
     /* ---------- MODAL & RENDER: RIWAYAT PENEMPATAN (KHUSUS SUPER ADMIN UNTUK UBAH) ---------- */
-    function openPlacementHistoryModal({ employeeId, employeeName = "", existing = null, onSaved }) {
+    async function syncEmployeePlacementSummary(employeeId) {
+        if (!supabaseClient || !employeeId) return;
+        try {
+            const rows = await fetchPlacementHistories(employeeId);
+            const top = rows.find(r => r.is_current) || rows[0] || null;
+            const summary = top
+                ? {
+                    placement_region: top.region_name || null,
+                    placement_position: top.position_title || null,
+                    placement_start_date: top.start_date || null,
+                    placement_end_date: top.is_current ? null : (top.end_date || null)
+                }
+                : {
+                    placement_region: null,
+                    placement_position: null,
+                    placement_start_date: null,
+                    placement_end_date: null
+                };
+            await supabaseClient.from("employees").update(summary).eq("id", employeeId);
+        } catch {}
+    }
+    
+    function openPlacementHistoryModal({ employeeId, employeeName = "", existing = null, defaultPosition = "", onSaved }) {
         if (!isSuperAdmin(state.currentProfile?.role)) {
             showToast(bi("Riwayat penempatan hanya dapat diubah oleh Super Admin.", "Only Super Admin can update placement history."), "error");
             return;
@@ -9212,10 +9224,13 @@ const PROJECT_EXCEL_THEME = {
         const sParts = parsePlacementIsoParts(existing?.start_date || "");
         const eParts = parsePlacementIsoParts(existing?.end_date || "");
         const isCurr = Boolean(existing?.is_current);
-        const existingPos = String(existing?.position_title || "").trim();
+        const existingPos = String(existing ? (existing.position_title || "") : (defaultPosition || "")).trim();
         const inPreset = existingPos && PLACEMENT_POSITION_OPTIONS.includes(existingPos);
         const existingReg = String(existing?.region_name || "").trim();
         const existingProv = existing?.province_name || (existingReg && window.REGION_TO_PROVINCE?.[existingReg]) || "";
+        const saveLabel = existing
+            ? bi("Simpan Perubahan", "Save Changes")
+            : bi("Simpan Riwayat Penempatan", "Save Placement");
 
         const bodyHTML = `
             <div id="phModalNotice" class="hidden" style="margin-bottom:10px;"></div>
@@ -9243,7 +9258,7 @@ const PROJECT_EXCEL_THEME = {
                             ${PLACEMENT_POSITION_OPTIONS.map(p => `<option value="${escapeHTML(p)}" ${inPreset && existingPos === p ? "selected" : ""}>${escapeHTML(p)}</option>`).join("")}
                             <option value="__custom__" ${existingPos && !inPreset ? "selected" : ""}>${bi("+ Lainnya (tulis manual)", "+ Other (custom)")}</option>
                         </select>
-                        <input type="text" id="phPosCustom" class="${existingPos && !inPreset ? "" : "hidden"}" value="${!inPreset ? escapeHTML(existingPos) : ""}" placeholder="${bi("Tulis jabatan penempatan...", "Enter position...")}" style="margin-top:8px;">
+                        <input type="text" id="phPosCustom" class="${existingPos && !inPreset ? "" : "hidden"}" value="${!inPreset ? escapeHTML(existingPos) : ""}" placeholder="${bi("Contoh: SPV Produksi", "e.g. Production Supervisor")}" style="margin-top:8px;">
                     </div>
                     <div class="form-group">
                         <label>${bi("Mulai Penempatan (Bulan / Tahun) *", "Start (Month / Year) *")}</label>
@@ -9274,7 +9289,7 @@ const PROJECT_EXCEL_THEME = {
 
         const footerHTML = `
             <button type="button" class="btn btn-secondary btn-sm" id="phCancelBtn">${t("common.cancel")}</button>
-            <button type="button" class="btn btn-primary btn-sm" id="phSaveBtn">${existing ? bi("Simpan Perubahan", "Save Changes") : bi("Simpan Riwayat Penempatan", "Save Placement")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="phSaveBtn">${saveLabel}</button>
         `;
 
         openModal(
@@ -9299,7 +9314,10 @@ const PROJECT_EXCEL_THEME = {
             const cur = keepVal || regEl?.value || "";
             const groups = regions
                 .filter(g => !pf || g.province === pf)
-                .map(g => ({ province: g.province, items: g.items.filter(n => !q || n.toLowerCase().includes(q) || g.province.toLowerCase().includes(q)) }))
+                .map(g => ({
+                    province: g.province,
+                    items: g.items.filter(n => !q || n.toLowerCase().includes(q) || g.province.toLowerCase().includes(q))
+                }))
                 .filter(g => g.items.length > 0);
             let html = `<option value="">— ${bi("Pilih Kabupaten / Kota", "Select Regency / City")} —</option>`;
             groups.forEach(g => {
@@ -9336,8 +9354,8 @@ const PROJECT_EXCEL_THEME = {
             const pText = buildPeriodDisplayLabel(sIso, eIso, isC);
             const dText = (isC || eIso) ? calcHistoryDurationLabel(sIso, eIso, isC) : "—";
             bar.innerHTML = `
-                <span class="badge ${isC ? "badge-green" : "badge-gray"}">${isC ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Ended")}</span>
-                <span class="placement-preview-text">${escapeHTML(pText)} (<strong>${escapeHTML(dText)}</strong>) ${pos ? `· ${escapeHTML(pos)}` : ""} ${reg ? `di <strong>${escapeHTML(reg)}</strong>` : ""}</span>
+                <span class="badge ${isC ? "badge-green" : "badge-gray"}">${isC ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Completed")}</span>
+                <span class="placement-preview-text">${escapeHTML(pText)} (<strong>${escapeHTML(dText)}</strong>) ${pos ? `· ${bi("sebagai", "as")} ${escapeHTML(pos)}` : ""} ${reg ? `${bi("di", "in")} <strong>${escapeHTML(reg)}</strong>` : ""}</span>
             `;
         }
 
@@ -9408,27 +9426,57 @@ const PROJECT_EXCEL_THEME = {
             };
             if (!existing?.id) payload.created_by = state.currentUser?.id || null;
 
-            setButtonLoading("phSaveBtn", true, bi("Menyimpan...", "Saving..."), bi("Simpan", "Save"));
+            setButtonLoading("phSaveBtn", true, bi("Menyimpan...", "Saving..."), saveLabel);
             const res = existing?.id
                 ? await supabaseClient.from("employee_placements").update(payload).eq("id", existing.id)
                 : await supabaseClient.from("employee_placements").insert(payload);
 
             if (res.error) {
-                setButtonLoading("phSaveBtn", false, "...", bi("Simpan", "Save"));
+                setButtonLoading("phSaveBtn", false, bi("Menyimpan...", "Saving..."), saveLabel);
                 showNotice("phModalNotice", res.error.message, "error");
                 return;
             }
-
+          
+            await syncEmployeePlacementSummary(employeeId);
             await logActivity("Penempatan", `${existing ? "Memperbarui" : "Menambahkan"} riwayat penempatan ${employeeName || employeeId}: ${positionTitle} di ${regionName}`);
             closeModal();
             showToast(bi("Riwayat penempatan berhasil disimpan.", "Placement history saved."), "success");
             if (typeof onSaved === "function") await onSaved();
         });
-}
+    }
 
-    async function renderPlacementHistoryBlock(containerEl, { employeeId, employeeName = "", allowManage = false, onChanged = null }) {
+    async function syncEmployeePlacementSummary(employeeId) {
+        if (!supabaseClient || !employeeId) return;
+        try {
+            const rows = await fetchPlacementHistories(employeeId);
+            const top = rows.find(r => r.is_current) || rows[0] || null;
+            const summary = top
+                ? {
+                    placement_region: top.region_name || null,
+                    placement_position: top.position_title || null,
+                    placement_start_date: top.start_date || null,
+                    placement_end_date: top.is_current ? null : (top.end_date || null)
+                }
+                : {
+                    placement_region: null,
+                    placement_position: null,
+                    placement_start_date: null,
+                    placement_end_date: null
+                };
+            await supabaseClient.from("employees").update(summary).eq("id", employeeId);
+        } catch {}
+    }
+
+    async function renderPlacementHistoryBlock(containerEl, {
+        employeeId,
+        employeeName = "",
+        allowManage = false,
+        useSelfRpc = false,
+        onChanged = null,
+        onModalCancel = null
+    }) {
         if (!containerEl) return;
-        if (!employeeId) {
+        if (!employeeId && !useSelfRpc) {
             containerEl.innerHTML = `<div class="empty-state">${bi("Akun ini belum tertaut ke data karyawan di Management Manpower, sehingga riwayat penempatan belum dapat dicatat.", "Account not linked to a Manpower record yet.")}</div>`;
             return;
         }
@@ -9436,48 +9484,77 @@ const PROJECT_EXCEL_THEME = {
 
         let rows = [];
         try {
-            rows = await fetchPlacementHistories(employeeId);
+            if (useSelfRpc && !employeeId) {
+                const { data, error } = await supabaseClient.rpc("get_my_placement_histories");
+                if (error) throw error;
+                rows = data || [];
+            } else {
+                rows = await fetchPlacementHistories(employeeId);
+            }
         } catch (err) {
             containerEl.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message)}</div>`;
             return;
         }
 
-        const canMutate = Boolean(allowManage && isSuperAdmin(state.currentProfile?.role));
+        const canMutate = Boolean(allowManage && employeeId && isSuperAdmin(state.currentProfile?.role));
+        const toolbarHTML = canMutate ? `
+            <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+                <button type="button" class="btn btn-primary btn-xs" data-ph-add="1">${bi("+ Tambah Riwayat Penempatan", "+ Add Placement History")}</button>
+            </div>` : "";
+
         if (!rows.length) {
-            containerEl.innerHTML = `<div class="empty-state">${bi("Belum ada riwayat penempatan yang tercatat.", "No placement history recorded yet.")}</div>`;
-            return;
+            containerEl.innerHTML = `
+                ${toolbarHTML}
+                <div class="empty-state">${bi("Belum ada riwayat penempatan yang tercatat.", "No placement history recorded yet.")}</div>
+            `;
+        } else {
+            containerEl.innerHTML = `
+                ${toolbarHTML}
+                <div class="history-list">
+                    ${rows.map(r => {
+                        const prov = r.province_name || window.REGION_TO_PROVINCE?.[r.region_name] || "";
+                        const periodLabel = buildPeriodDisplayLabel(r.start_date, r.end_date, r.is_current);
+                        const durationLabel = calcHistoryDurationLabel(r.start_date, r.end_date, r.is_current);
+                        return `
+                            <article class="history-card ${r.is_current ? "is-current" : ""}">
+                                <div class="history-card-top">
+                                    <div>
+                                        <h5 class="history-card-title">${escapeHTML(r.region_name)}${prov ? ` <span style="font-weight:500;font-size:12px;color:var(--muted);">(${escapeHTML(prov)})</span>` : ""}</h5>
+                                        <div class="history-card-sub">${bi("Bertugas sebagai", "Role")}: <strong style="color:var(--text-strong);">${escapeHTML(r.position_title)}</strong></div>
+                                    </div>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                        <span class="badge ${r.is_current ? "badge-green" : "badge-gray"}">${r.is_current ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Completed")}</span>
+                                        ${canMutate ? `
+                                            <button type="button" class="btn btn-secondary btn-xs" data-ph-edit="${escapeHTML(r.id)}">${t("common.edit")}</button>
+                                            <button type="button" class="btn btn-danger btn-xs" data-ph-del="${escapeHTML(r.id)}">${t("common.delete")}</button>
+                                        ` : ""}
+                                    </div>
+                                </div>
+                                <div class="history-meta-row">
+                                    <span>${bi("Periode", "Period")}: <strong>${escapeHTML(periodLabel)}</strong></span>
+                                    <span>${bi("Lama Tugas", "Duration")}: <strong>${escapeHTML(durationLabel)}</strong></span>
+                                </div>
+                                ${r.notes ? `<div class="history-desc">${bi("Catatan", "Notes")}: ${escapeHTML(r.notes)}</div>` : ""}
+                            </article>`;
+                    }).join("")}
+                </div>
+            `;
         }
 
-        containerEl.innerHTML = `<div class="history-list">
-            ${rows.map((r, idx) => {
-                const prov = r.province_name || window.REGION_TO_PROVINCE?.[r.region_name] || "";
-                const periodLabel = buildPeriodDisplayLabel(r.start_date, r.end_date, r.is_current);
-                const durationLabel = calcHistoryDurationLabel(r.start_date, r.end_date, r.is_current);
-                return `
-                    <article class="history-card ${r.is_current ? "is-current" : ""}">
-                        <div class="history-card-top">
-                            <div>
-                                <h5 class="history-card-title">${escapeHTML(r.region_name)}${prov ? ` <span style="font-weight:500;font-size:12px;color:var(--muted);">(${escapeHTML(prov)})</span>` : ""}</h5>
-                                <div class="history-card-sub">${bi("Bertugas sebagai", "Role")}: <strong style="color:var(--text-strong);">${escapeHTML(r.position_title)}</strong></div>
-                            </div>
-                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                                <span class="badge ${r.is_current ? "badge-green" : "badge-gray"}">${r.is_current ? bi("Sedang Berjalan", "Ongoing") : bi("Selesai", "Completed")}</span>
-                                ${canMutate ? `
-                                    <button type="button" class="btn btn-secondary btn-xs" data-ph-edit="${escapeHTML(r.id)}">${t("common.edit")}</button>
-                                    <button type="button" class="btn btn-danger btn-xs" data-ph-del="${escapeHTML(r.id)}">${t("common.delete")}</button>
-                                ` : ""}
-                            </div>
-                        </div>
-                        <div class="history-meta-row">
-                            <span>${bi("Periode", "Period")}: <strong>${escapeHTML(periodLabel)}</strong></span>
-                            <span>${bi("Lama Tugas", "Duration")}: <strong>${escapeHTML(durationLabel)}</strong></span>
-                        </div>
-                        ${r.notes ? `<div class="history-desc">${bi("Catatan", "Notes")}: ${escapeHTML(r.notes)}</div>` : ""}
-                    </article>`;
-            }).join("")}
-        </div>`;
-
         if (!canMutate) return;
+
+        containerEl.querySelector("[data-ph-add]")?.addEventListener("click", () => {
+            openPlacementHistoryModal({
+                employeeId,
+                employeeName,
+                existing: null,
+                onSaved: async () => {
+                    if (typeof onChanged === "function") await onChanged();
+                    else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, useSelfRpc, onChanged, onModalCancel });
+                }
+            });
+        });
+
         containerEl.querySelectorAll("[data-ph-edit]").forEach(btn => {
             btn.addEventListener("click", () => {
                 const row = rows.find(x => x.id === btn.dataset.phEdit);
@@ -9487,11 +9564,12 @@ const PROJECT_EXCEL_THEME = {
                     existing: row,
                     onSaved: async () => {
                         if (typeof onChanged === "function") await onChanged();
-                        else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, onChanged });
+                        else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, useSelfRpc, onChanged, onModalCancel });
                     }
                 });
             });
         });
+
         containerEl.querySelectorAll("[data-ph-del]").forEach(btn => {
             btn.addEventListener("click", async () => {
                 const row = rows.find(x => x.id === btn.dataset.phDel);
@@ -9499,14 +9577,15 @@ const PROJECT_EXCEL_THEME = {
                 if (!confirm(bi(`Hapus riwayat penempatan "${row.region_name}" (${row.position_title})?`, `Delete placement "${row.region_name}"?`))) return;
                 const { error } = await supabaseClient.from("employee_placements").delete().eq("id", row.id);
                 if (error) { showToast(error.message, "error"); return; }
+                await syncEmployeePlacementSummary(employeeId);
                 await logActivity("Penempatan", `Menghapus riwayat penempatan ${employeeName || employeeId}: ${row.region_name}`);
                 showToast(bi("Riwayat penempatan dihapus.", "Placement history deleted."), "success");
                 if (typeof onChanged === "function") await onChanged();
-                else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, onChanged });
+                else await renderPlacementHistoryBlock(containerEl, { employeeId, employeeName, allowManage, useSelfRpc, onChanged, onModalCancel });
             });
         });
-}
-  
+    }               
+                
     async function renderProfile(container, profile, token) {
     renderLoading(container, t("nav.profile"));
 
@@ -9526,7 +9605,7 @@ const PROJECT_EXCEL_THEME = {
         const { data: empByEmail } = await supabaseClient
             .from("employees")
             .select("*")
-            .ilike("email", freshProfile.email)
+            .ilike("email", freshProfile.email.trim)
             .maybeSingle();
         if (token !== state.activePageToken) return;
         if (empByEmail) emp = empByEmail;
@@ -9665,8 +9744,8 @@ const PROJECT_EXCEL_THEME = {
         <!-- RIWAYAT PENEMPATAN -->
         <div class="dashboard-panel">
             <h3>${bi("Riwayat Penempatan", "Placement History")}</h3>
-            <p class="form-hint" style="margin-bottom:14px;">${bi("Menampilkan penempatan aktif dan histori penugasan Anda. Perubahan penempatan dikelola oleh Super Admin.", "Displays your active placement and assignment history. Changes are managed by Super Admin.")}</p>
-            ${emp ? `<div class="kv-grid" style="margin-bottom:14px;">${renderPlacementDetailKV(emp)}</div>` : ""}
+            <p class="form-hint" style="margin-bottom:14px;">${bi("Menampilkan seluruh riwayat penempatan Anda sesuai data pada detail Management Manpower.", "Displays all your placement records from Management Manpower details.")}</p>
+            ${emp ? `<div id="profileLegacyPlacementWrap" class="kv-grid" style="margin-bottom:14px;">${renderPlacementDetailKV(emp)}</div>` : ""}
             <div id="profilePlacementWrap"><div class="empty-state" style="padding:12px;">${t("common.loading")}</div></div>
         </div>
 
@@ -9850,10 +9929,6 @@ const PROJECT_EXCEL_THEME = {
 
     const loadProfilePlacement = async () => {
         if (!placementWrap) return;
-        if (!resolvedEmployeeId) {
-            placementWrap.innerHTML = `<div class="empty-state" style="padding:12px;">${bi("Akun Anda belum tertaut ke data manpower sehingga riwayat penempatan belum tersedia.", "Your account is not linked to a manpower record yet.")}</div>`;
-            return;
-        }
         if (typeof renderPlacementHistoryBlock !== "function") {
             placementWrap.innerHTML = `<div class="inline-notice info">${bi("Helper riwayat penempatan (Bagian 3B) belum dipasang di script.js.", "Placement history helper (Step 3B) is not installed yet.")}</div>`;
             return;
@@ -9863,8 +9938,10 @@ const PROJECT_EXCEL_THEME = {
                 employeeId: resolvedEmployeeId,
                 employeeName: name,
                 allowManage: isSuperAdmin(freshProfile.role),
+                defaultPosition: emp?.position || "",
                 onChanged: () => renderProfile(container, state.currentProfile, token)
             });
+
         } catch (err) {
             placementWrap.innerHTML = `<div class="inline-notice error">${escapeHTML(err.message || bi("Gagal memuat riwayat penempatan.", "Failed to load placement history."))}</div>`;
         }
